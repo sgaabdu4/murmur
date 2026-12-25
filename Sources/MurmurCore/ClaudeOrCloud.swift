@@ -7,6 +7,7 @@ enum ClaudeOrCloud {
     private static let claudeNext: Set<String> = [
         "code", "opus", "sonnet", "haiku", "fable", "desktop", "artifact", "artifacts", "skill", "skills", "md",
         "max", "chat", "ai", "subagent", "subagents", "cli", "project", "projects",
+        "subscription", "subscriptions", "reset", "resets", "limit", "limits",
     ]
     private static let cloudNext: Set<String> = [
         "storage", "run", "function", "functions", "computing", "provider", "providers", "server", "servers",

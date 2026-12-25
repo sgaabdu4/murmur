@@ -8,6 +8,9 @@
 
 Tiny, private dictation for the Mac. Your voice never leaves your computer.
 
+**[Download for Mac](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg)**<br>
+macOS 15 or later, on a Mac with Apple silicon
+
 <img src="docs/desktop.png" width="860" alt="The Murmur pill listening at the bottom of a Mac desktop, above the Dock, with a note open behind it">
 
 </div>
@@ -36,29 +39,36 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 
 ## Private and light
 
-- Speech is turned into text on your Mac. The internet is only used to download a speech model.
+- Speech is turned into text on your Mac. The internet is only used to download the speech models and to look for updates.
 - Recordings are kept for 24 hours so mistakes can be fixed, then deleted. You can turn this off in settings.
 - A typical short clip takes about 0.2 seconds to write.
 - It uses up to about 875 MB of memory while working, and frees most of it two minutes after you stop.
 
 ## Install
 
-You need macOS 15 or later, Xcode, and an Apple Development certificate.
+1. [Download Murmur](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg), open it and drag Murmur to Applications.
+2. Open Murmur. It downloads its speech models once, about 610 MB.
+3. Allow the microphone, and allow Accessibility, which lets Murmur see the key and type for you.
 
-```bash
-scripts/install.sh
-```
-
-This builds Murmur, signs it and puts it in Applications. The first time, macOS asks for the microphone and for Accessibility, which lets Murmur see the key and type for you.
-
-Murmur listens with **Cohere Transcribe 2.0 Nano** when its files are in `~/Library/Application Support/FluidAudio/Models/cohere-transcribe-2.0-nano/q8`. They come from `FluidInference/cohere-transcribe-2.0-nano-coreml` on Hugging Face. Without them, Murmur downloads **Parakeet TDT v2** and uses that. A small second model, Parakeet CTC 110M, checks your own names against the sound.
+Murmur lives in the menu bar. It tells you when there is a new version.
 
 ## Working on it
 
+You need Xcode and an Apple Development certificate. Builds from source do not update themselves.
+
 | Command | What it does |
 |---|---|
+| `scripts/install.sh` | Builds Murmur, signs it and puts it in Applications |
 | `swift test` | Checks the text rules |
 | `scripts/replay.sh` | Runs your last 24 hours of dictations through the current code and shows what changed |
 | `scripts/eval.sh dev` | Scores the rules on saved speech model output and lists the misses |
+| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` does this on GitHub and publishes it |
 
 To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench hear build/eval-audio build/heard.json`. Cases marked `held` are for checking only. Do not tune rules on them.
+
+## Thanks to
+
+- [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
+- [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model and the name checker (CC BY 4.0)
+- [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
+- [Sparkle](https://sparkle-project.org), which handles updates

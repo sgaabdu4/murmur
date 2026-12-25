@@ -52,6 +52,8 @@ final class Store {
     }
     var download: Double?
     var problem: String?
+    var tryAgain: () -> Void = {}
+    var updates = Updates()
 
     static let folder = URL.applicationSupportDirectory.appending(path: "Murmur")
     private static let file = folder.appending(path: "words.json")

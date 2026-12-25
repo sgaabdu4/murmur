@@ -58,6 +58,10 @@ func fillers(_ said: String, _ wanted: String) { #expect(Fillers.clean(said) == 
     ("The cat clawed the sofa.", "The cat clawed the sofa."),
     ("Every cloud has a silver lining.", "Every cloud has a silver lining."),
     ("I told Claude about the cloud.", "I told Claude about the cloud."),
+    ("I used all the resets of my three cloud subscriptions.", "I used all the resets of my 3 Claude subscriptions."),
+    ("My cloud limits reset on Friday.", "My Claude limits reset on Friday."),
+    ("Our Google Cloud subscription ends soon.", "Our Google Cloud subscription ends soon."),
+    ("We compared every cloud subscription.", "We compared every cloud subscription."),
 ])
 func claudeOrCloud(_ heard: String, _ wanted: String) {
     #expect(WordBook(words: ["Claude"]).apply(to: heard, isEverydayWord: isEveryday) == wanted)
@@ -471,4 +475,19 @@ func wholeSentences(_ heard: String, _ wanted: String) {
         try Diary.write(samples, to: file)
         #expect(try Diary.read(file) == samples)
     }
+}
+
+@Test(arguments: [
+    ("Look online, look at latest research, ETC.", "Look online, look at latest research, etc."),
+    ("Bring pens, paper, ETC", "Bring pens, paper, etc."),
+    ("Pens, paper, ETC, and then we can go.", "Pens, paper, etc., and then we can go."),
+    ("Pens, paper, etc. and some glue.", "Pens, paper, etc. and some glue."),
+    ("Pens, paper, et cetera.", "Pens, paper, etc."),
+    ("Did you buy pens, paper, ETC?", "Did you buy pens, paper, etc.?"),
+    ("Open /etc/hosts and /etc now.", "Open /etc/hosts and /etc now."),
+])
+func writesEtc(heard: String, wanted: String) {
+    let once = Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { _ in true })
+    #expect(once == wanted)
+    #expect(Cleaner.clean(once, book: WordBook(words: ["Claude"]), isEverydayWord: { _ in true }) == wanted)
 }
