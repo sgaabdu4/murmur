@@ -18,7 +18,7 @@ struct Tail { double seconds; const wchar_t *name; };
 const Tail tails[] = {{0.5, L"0.5 seconds"}, {1, L"1 second"}, {1.5, L"1.5 seconds"}, {2, L"2 seconds"}, {3, L"3 seconds"}};
 
 HWND window = nullptr;
-HFONT plain = nullptr, bold = nullptr, small = nullptr;
+HFONT plain = nullptr, bold = nullptr, little = nullptr;
 void (*tell)(MwEdit, const char *, double) = nullptr;
 std::vector<std::pair<std::wstring, std::wstring>> found;
 std::vector<std::wstring> words, fixes;
@@ -38,17 +38,17 @@ void make(int id, const wchar_t *kind, const wchar_t *text, DWORD style, DWORD e
 }
 
 void makeFonts(UINT dpi) {
-    for (HFONT old : {plain, bold, small}) if (old) DeleteObject(old);
+    for (HFONT old : {plain, bold, little}) if (old) DeleteObject(old);
     auto font = [&](int size, int weight) {
         return CreateFontW(-MulDiv(size, dpi, 96), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     };
     plain = font(14, FW_NORMAL);
     bold = font(14, FW_SEMIBOLD);
-    small = font(12, FW_NORMAL);
+    little = font(12, FW_NORMAL);
     for (int id = notice; id <= fixRemove; id++) SendMessageW(at(id), WM_SETFONT, (WPARAM)plain, TRUE);
     SendMessageW(at(addButton), WM_SETFONT, (WPARAM)plain, TRUE);
     for (int id : {wordsLabel, fixesLabel}) SendMessageW(at(id), WM_SETFONT, (WPARAM)bold, TRUE);
-    SendMessageW(at(keepsNote), WM_SETFONT, (WPARAM)small, TRUE);
+    SendMessageW(at(keepsNote), WM_SETFONT, (WPARAM)little, TRUE);
 }
 
 void layout(bool resize) {
