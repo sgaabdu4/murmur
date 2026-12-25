@@ -7,6 +7,7 @@ enum ClaudeOrCloud {
     private static let claudeNext: Set<String> = [
         "code", "opus", "sonnet", "haiku", "fable", "desktop", "artifact", "artifacts", "skill", "skills", "md",
         "max", "chat", "ai", "subagent", "subagents", "cli", "project", "projects",
+        "subscription", "subscriptions", "reset", "resets", "limit", "limits",
     ]
     private static let cloudNext: Set<String> = [
         "storage", "run", "function", "functions", "computing", "provider", "providers", "server", "servers",
@@ -20,7 +21,7 @@ enum ClaudeOrCloud {
     private static let cloudBefore: Set<String> = [
         "google", "private", "public", "hybrid", "multi", "oracle", "ibm", "alibaba", "every", "each", "dark",
         "white", "grey", "gray", "black", "rain", "storm", "big", "single", "one", "adobe", "salesforce", "word",
-        "this", "that", "another", "any", "no", "tag",
+        "this", "that", "another", "any", "no", "tag", "point",
     ]
     private static let articles: Set<String> = ["the", "a", "our", "their", "its", "your", "my", "some"]
     private static let places: Set<String> = ["to", "in", "on", "into", "onto", "from"]
@@ -35,11 +36,20 @@ enum ClaudeOrCloud {
         "and", "or", "in", "for", "on", "do", "how", "about", "what", "if", "when",
     ]
 
+    /// The file is called CLAUDE.md, however its name was heard.
+    static func nameFiles(_ text: String) -> String {
+        text.replacing(/(?i)\b(?:claudes?|clouds?|clause|claws?|clawed|claud|clod)(?:['’]s)?(?:\.| dot )md\b/, with: "CLAUDE.md")
+            .replacing(/(?i)\bagents(?:\.| dot )md\b/, with: "AGENTS.md")
+    }
+
     static func fix(_ tokens: inout [Token]) {
         for i in tokens.indices {
             if let joined = tokens[i].word.wholeMatch(of: /(?i)cl(?:au|ou)de?(opus|code|sonnet|haiku)/) {
                 tokens[i].word = "Claude " + joined.1.prefix(1).uppercased() + joined.1.dropFirst()
             }
+        }
+        for i in tokens.indices.dropFirst() where tokens[i].word == "Codes" && tokens[i - 1].word == "Claude" && tokens[i - 1].after.isEmpty {
+            tokens[i].word = "Code"
         }
         for i in tokens.indices {
             let previous = i > 0 && !tokens[i - 1].endsClause ? tokens[i - 1].key : nil

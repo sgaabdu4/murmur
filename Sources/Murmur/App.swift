@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.store.change { $0.remove(fix: fix) }
             self?.hide()
         }
+        store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
         learner.learned = { [weak self] fix in self?.showLearned(fix) }
         watcher.key = { [store] in store.key }
         watcher.pressed = { [weak self] in self?.keyPressed() }
@@ -66,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func loadSpeech() async {
         let needsDownload = !Self.ears.isDownloaded
+        guard store.download == nil else { return }
+        store.problem = nil
         if needsDownload { store.download = 0 }
         do {
             try await transcriber.load(words: store.book.words) { part in
@@ -76,6 +79,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             store.problem = "The speech model could not be loaded: \(error.localizedDescription)"
         }
         store.download = nil
+    }
+
+    /// Quitting or updating must not lose what is being said.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard phase != .idle else { return .terminateNow }
+        Task {
+            await finish()
+            while phase != .idle { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .seconds(1))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     private func keyPressed() {
@@ -208,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(withTitle: "Words and settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Save last dictation as a mistake", action: #selector(saveMistake), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Record test sentences…", action: #selector(openVoiceTest), keyEquivalent: "").target = self
+        if store.updates.isOn {
+            menu.addItem(withTitle: "Check for updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Murmur", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -225,6 +243,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } catch {
             showBriefly(.message("That could not be saved"), for: 3)
         }
+    }
+
+    @objc private func checkForUpdates() {
+        NSApp.activate()
+        store.updates.check()
     }
 
     @objc private func openSettings() {

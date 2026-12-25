@@ -58,6 +58,10 @@ func fillers(_ said: String, _ wanted: String) { #expect(Fillers.clean(said) == 
     ("The cat clawed the sofa.", "The cat clawed the sofa."),
     ("Every cloud has a silver lining.", "Every cloud has a silver lining."),
     ("I told Claude about the cloud.", "I told Claude about the cloud."),
+    ("I used all the resets of my three cloud subscriptions.", "I used all the resets of my 3 Claude subscriptions."),
+    ("My cloud limits reset on Friday.", "My Claude limits reset on Friday."),
+    ("Our Google Cloud subscription ends soon.", "Our Google Cloud subscription ends soon."),
+    ("We compared every cloud subscription.", "We compared every cloud subscription."),
 ])
 func claudeOrCloud(_ heard: String, _ wanted: String) {
     #expect(WordBook(words: ["Claude"]).apply(to: heard, isEverydayWord: isEveryday) == wanted)
@@ -471,4 +475,53 @@ func wholeSentences(_ heard: String, _ wanted: String) {
         try Diary.write(samples, to: file)
         #expect(try Diary.read(file) == samples)
     }
+}
+
+@Test(arguments: [
+    ("Look online, look at latest research, ETC.", "Look online, look at latest research, etc."),
+    ("Bring pens, paper, ETC", "Bring pens, paper, etc."),
+    ("Pens, paper, ETC, and then we can go.", "Pens, paper, etc., and then we can go."),
+    ("Pens, paper, etc. and some glue.", "Pens, paper, etc. and some glue."),
+    ("Pens, paper, et cetera.", "Pens, paper, etc."),
+    ("Did you buy pens, paper, ETC?", "Did you buy pens, paper, etc.?"),
+    ("Open /etc/hosts and /etc now.", "Open /etc/hosts and /etc now."),
+])
+func writesEtc(heard: String, wanted: String) {
+    let once = Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { _ in true })
+    #expect(once == wanted)
+    #expect(Cleaner.clean(once, book: WordBook(words: ["Claude"]), isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("Sri Ramakopa. Just been super busy.", "السلام عليكم uppa. Just been super busy."),
+    ("Saramar Kupa. Just been super busy.", "السلام عليكم uppa. Just been super busy."),
+    ("Sri Ramakrishna. Was he a teacher?", "Sri Ramakrishna. Was he a teacher?"),
+    ("Sri Lanka, then home.", "Sri Lanka, then home."),
+    ("السلام عليكم، أبا.", "السلام عليكم uppa."),
+    ("السلام عليكم، oppa.", "السلام عليكم uppa."),
+    ("السلام عليكم.", "السلام عليكم."),
+    ("I read about Sri Ramakopa.", "I read about Sri Ramakopa."),
+])
+func writesTheGreeting(heard: String, wanted: String) {
+    let odd: Set<String> = ["sri", "ramakopa", "saramar", "kupa", "ramakrishna", "lanka"]
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { !odd.contains($0.lowercased()) }) == wanted)
+}
+
+@Test(arguments: [
+    ("Did you commit the changes to cloud.md with the rest?", "", "Did you commit the changes to CLAUDE.md with the rest?"),
+    ("Add that rule to the Claude's.md so you stop asking.", "Claude's.md", "Add that rule to the CLAUDE.md so you stop asking."),
+    ("Read Claude dot md again.", "", "Read CLAUDE.md again."),
+    ("Check agents.md first.", "", "Check AGENTS.md first."),
+    ("Can you ask Claude Codes to stop?", "", "Can you ask Claude Code to stop?"),
+    ("A clean point cloud makes it easier.", "", "A clean point cloud makes it easier."),
+    ("I moved it over to Cloudflare last week.", "Cloudflare", "I moved it over to Cloudflare last week."),
+])
+func keepsFilesAndBrands(heard: String, soundsLikeClaude: String, wanted: String) {
+    let sounds = soundsLikeClaude.isEmpty ? [] : [WordBook.Fix(heard: soundsLikeClaude, meant: "Claude")]
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude", "Codex"]), soundsLike: sounds, isEverydayWord: { $0.lowercased() != "cloudflare" }) == wanted)
+}
+
+@Test func keepsRabbitMQ() {
+    let got = Cleaner.clean("Is RabbitMQ still running?", book: WordBook(words: ["Abid"]), soundsLike: [.init(heard: "RabbitMQ", meant: "Abid")], isEverydayWord: { $0 != "rabbitmq" })
+    #expect(got == "Is RabbitMQ still running?")
 }

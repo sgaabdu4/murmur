@@ -13,11 +13,17 @@ struct SettingsView: View {
             if let part = store.download {
                 Section {
                     ProgressView(value: part) { Text("Downloading the speech model") } currentValueLabel: {
-                        Text("About 460 MB, only once")
+                        Text("About 610 MB, only once")
                     }
                 }
             }
-            if let problem = store.problem { Section { Text(problem).foregroundStyle(.red) } }
+            if let problem = store.problem { Section {
+                HStack {
+                    Text(problem).foregroundStyle(.red)
+                    Spacer()
+                    Button("Try again") { store.tryAgain() }
+                }
+            } }
             if !canListen { permission("Murmur needs the microphone to hear you.", pane: "Privacy_Microphone") }
             if !canType { permission("Murmur needs Accessibility to see the key and type for you.", pane: "Privacy_Accessibility") }
 
@@ -31,6 +37,9 @@ struct SettingsView: View {
                     ForEach([0.5, 1, 1.5, 2, 3], id: \.self) { Text($0 == 1 ? "1 second" : "\($0.formatted()) seconds").tag($0) }
                 }
                 Toggle("Open when my Mac starts", isOn: $store.opensAtLogin)
+                if store.updates.isOn {
+                    Toggle("Check for updates by itself", isOn: $store.updates.checksByItself)
+                }
                 Toggle(isOn: $store.keepsDay) {
                     Text("Keep my dictations for 24 hours")
                     Text("Sound and text, only on this Mac. Used to fix mistakes. Turning this off deletes them.")

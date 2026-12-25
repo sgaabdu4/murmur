@@ -55,6 +55,7 @@ enum Sayings {
         var text = text.replacingOccurrences(of: "ٱ", with: "ا")
         text = text.replacing(/(?i)\bma شاء الله/, with: "ما شاء الله")
         text = text.replacing(/(^|\s)استغفر الله/) { "\($0.1)أستغفر الله" }
+        text = text.replacing(/(?i)السلام عليكم،? (?:أبا|oppa|upper|uppa)(?=$|[.,!?،])/, with: "السلام عليكم uppa")
         return text.replacing(/جزاك الله خير(?=$|[\s.,!?])/, with: "جزاك الله خيرا")
     }
 
@@ -75,6 +76,10 @@ enum Sayings {
         }
         var result: [Token] = []
         var i = 0
+        if let used = misheardGreeting(tokens, isEverydayWord: isEverydayWord) {
+            result.append(Token(before: tokens[0].before, word: "السلام عليكم uppa", after: tokens[used - 1].after))
+            i = used
+        }
         while i < tokens.count {
             if isMisheardInshallah(tokens, at: i) {
                 result.append(Token(before: tokens[i].before, word: "إن شاء الله", after: tokens[i + 1].after))
@@ -90,6 +95,13 @@ enum Sayings {
             }
         }
         return result
+    }
+
+    /// "Assalamu alaikum uppa" said fast is heard as names such as "Sri Ramakopa" or "Saramar Kupa".
+    private static func misheardGreeting(_ tokens: [Token], isEverydayWord: (String) -> Bool) -> Int? {
+        guard let end = tokens.prefix(3).firstIndex(where: \.endsClause), !tokens[0...end].allSatisfy({ isEverydayWord($0.word) }) else { return nil }
+        let consonants = lettersOnly(tokens[0...end].map(\.word).joined()).replacingOccurrences(of: "r", with: "l").filter { !"aeiouyh".contains($0) }
+        return consonants.wholeMatch(of: /s+l+ml*km*p+/) == nil ? nil : end + 1
     }
 
     private static func isMisheardInshallah(_ tokens: [Token], at i: Int) -> Bool {

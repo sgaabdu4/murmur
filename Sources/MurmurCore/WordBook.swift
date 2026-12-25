@@ -81,9 +81,10 @@ public struct WordBook: Codable, Equatable, Sendable {
     }
 
     public func apply(to text: String, soundsLike: [Fix] = [], isEverydayWord: (String) -> Bool) -> String {
-        var lines = Line.split(text)
+        let knowsClaude = words.contains { $0.lowercased() == "claude" }
+        var lines = Line.split(knowsClaude ? ClaudeOrCloud.nameFiles(text) : text)
         for i in lines.indices {
-            if words.contains(where: { $0.lowercased() == "claude" }) { ClaudeOrCloud.fix(&lines[i].tokens) }
+            if knowsClaude { ClaudeOrCloud.fix(&lines[i].tokens) }
             lines[i].tokens = swapWords(lines[i].tokens, isEverydayWord: isEverydayWord)
             lines[i].tokens = Sayings.write(lines[i].tokens, isEverydayWord: isEverydayWord)
             lines[i].tokens = swapSoundsLike(lines[i].tokens, soundsLike, isEverydayWord: isEverydayWord)
@@ -101,10 +102,17 @@ public struct WordBook: Codable, Equatable, Sendable {
             let (last, ending) = splitPossessive(span.last!.word)
             let parts = span.dropLast().map(\.word) + [last]
             guard !parts.contains(where: { known.contains(lettersOnly($0)) }) else { return nil }
+            guard !parts.contains(where: Self.isBrandOrFile) else { return nil }
             let isEveryday = parts.allSatisfy { isEverydayWord($0.lowercased()) }
             let heard = lettersOnly(parts.joined())
+            let names = names.filter { span.count > 1 || heard.count < lettersOnly($0.meant).count + 2 }
             return names.first { (!isEveryday || Self.standsAsName(span, in: tokens, for: $0.meant)) && lettersOnly(splitPossessive($0.heard).base) == heard && !OtherNames.isSomeoneElse(parts.joined(separator: " "), than: $0.meant) }.map { splitPossessive($0.meant).base + ending }
         }
+    }
+
+    /// RabbitMQ and notes.md are written that way on purpose, so they are not a misheard name.
+    private static func isBrandOrFile(_ word: String) -> Bool {
+        word.contains(".") || (word.contains(where: \.isLowercase) && word.dropFirst().contains(where: \.isUppercase))
     }
 
     /// "A hard edge" is a thing. "An issue in hard edge" and "a hard edge issue" can only be about a name.

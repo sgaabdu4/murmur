@@ -43,7 +43,7 @@ public actor Transcriber {
         let loaded: Listener
         do {
             loaded = try await task.value
-        } catch where ears != .parakeet {
+        } catch where ears != .parakeet && (ears.isDownloaded || Ears.parakeet.isDownloaded) {
             ears = .parakeet
             tuning = .best(for: .parakeet)
             loaded = try await Listener.open(.parakeet, tuning: tuning, progress: progress)

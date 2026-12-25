@@ -6,13 +6,13 @@ public enum Ears: String, Sendable, CaseIterable {
     case parakeet, cohere
 
     public static func chosen(_ name: String?) -> Ears {
-        name.flatMap(Ears.init) ?? (Ears.cohere.isDownloaded ? .cohere : .parakeet)
+        name.flatMap(Ears.init) ?? .cohere
     }
 
     public var isDownloaded: Bool {
         switch self {
         case .parakeet: AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v2), version: .v2)
-        case .cohere: FileManager.default.fileExists(atPath: Listener.cohereFolder.appending(path: "cohere_encoder_v3.mlmodelc").path)
+        case .cohere: Listener.hasCohere
         }
     }
 }
@@ -38,7 +38,7 @@ struct Listener: Sendable {
     static func open(_ ears: Ears, tuning: Tuning, progress: (@Sendable (Double) -> Void)?) async throws -> Listener {
         switch ears {
         case .parakeet: try await parakeet(progress: progress)
-        case .cohere: try await cohere(tuning)
+        case .cohere: try await cohere(tuning, progress: progress)
         }
     }
 
@@ -54,14 +54,30 @@ struct Listener: Sendable {
             close: { await manager.cleanup() })
     }
 
-    static let cohereFolder = URL.applicationSupportDirectory.appending(path: "FluidAudio/Models/cohere-transcribe-2.0-nano/q8")
+    private static let modelsFolder = URL.applicationSupportDirectory.appending(path: "FluidAudio/Models")
+    private static let cohereFolder = ProcessInfo.processInfo.environment["COHERE_FOLDER"].map { URL(filePath: $0) }
+        ?? modelsFolder.appending(path: "cohere-transcribe-2.0-nano/q8")
+    private static let bigDecoder = "cohere_decoder_cache_external_v5.mlmodelc", smallDecoder = "cohere_decoder_cache_external_v5_int8.mlmodelc"
 
-    private static func cohere(_ tuning: Tuning) async throws -> Listener {
-        let folder = ProcessInfo.processInfo.environment["COHERE_FOLDER"].map { URL(filePath: $0) } ?? cohereFolder
-        let hasSmallDecoder = FileManager.default.fileExists(atPath: folder.appending(path: "cohere_decoder_cache_external_v5_int8.mlmodelc").path)
+    private static func has(_ part: String) -> Bool {
+        let inside = part.hasSuffix(".mlmodelc") ? ["/coremldata.bin", "/weights/weight.bin"] : [""]
+        return inside.allSatisfy { FileManager.default.fileExists(atPath: cohereFolder.path + "/" + part + $0) }
+    }
+
+    static var hasCohere: Bool {
+        ["cohere_encoder_v3.mlmodelc", "cohere_cross_kv.mlmodelc", "cohere_alignment_head.mlmodelc", "vocab.json", "alignment_tokenizer.json"].allSatisfy(has)
+            && (has(bigDecoder) || has(smallDecoder))
+    }
+
+    private static func cohere(_ tuning: Tuning, progress: (@Sendable (Double) -> Void)?) async throws -> Listener {
+        if !hasCohere {
+            // The library counts a finished download as half of the work.
+            try await ModelHub.download(.cohereTranscribe2NanoCoreml, to: modelsFolder, progressHandler: { progress?(min(1, $0.fractionCompleted * 2)) })
+        }
+        let folder = cohereFolder
         let models = try await CoherePipeline.loadModels(
             encoderDir: folder, decoderDir: folder, vocabDir: folder, model: .transcribe2Nano,
-            decoderVariant: hasSmallDecoder ? .v5Int8 : .v5, computeUnits: .cpuAndNeuralEngine,
+            decoderVariant: has(bigDecoder) ? .v5 : .v5Int8, computeUnits: .cpuAndNeuralEngine,
             wordTimestamps: true, alignmentComputeUnits: .cpuAndNeuralEngine)
         let pipeline = CoherePipeline()
         return Listener(
