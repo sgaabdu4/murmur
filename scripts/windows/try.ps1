@@ -170,6 +170,6 @@ $again = Start-Process $Setup -ArgumentList "/VERYSILENT" -PassThru
 Check "Installing again finishes" ($again.WaitForExit(60000))
 Check "Installing again closes the old copy and opens the new one" (Wait-For 20 { $now = @(Get-Process Murmur -ErrorAction Ignore); $now.Count -eq 1 -and $now[0].Id -ne $murmur.Id })
 Start-Process "$env:LOCALAPPDATA\Programs\Murmur\unins000.exe" -ArgumentList "/VERYSILENT"
-Check "Removing it leaves nothing behind" ((Wait-For 20 { -not (Test-Path $exe) }) -and -not (Test-Path $data))
+Check "Removing it leaves nothing behind" (Wait-For 20 { -not (Test-Path $exe) -and -not (Test-Path $data) })
 "$script:failed failed"
 exit $script:failed
