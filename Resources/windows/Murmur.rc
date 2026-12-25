@@ -1,0 +1,3 @@
+#include <windows.h>
+1 ICON "Murmur.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "Murmur.manifest"

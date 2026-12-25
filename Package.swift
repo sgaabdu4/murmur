@@ -5,6 +5,10 @@ import PackageDescription
 let dependencies: [Package.Dependency] = []
 let targets: [Target] = [
     .target(name: "MurmurCore"),
+    .target(name: "CWindows", exclude: ["transcribe-LICENSE.txt"]),
+    .executableTarget(
+        name: "MurmurWindows", dependencies: ["MurmurCore", "CWindows"],
+        linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"])]),
     .testTarget(name: "MurmurCoreTests", dependencies: ["MurmurCore"]),
 ]
 #else
@@ -24,4 +28,4 @@ let targets: [Target] = [
 ]
 #endif
 
-let package = Package(name: "murmur", platforms: [.macOS(.v15)], dependencies: dependencies, targets: targets)
+let package = Package(name: "murmur", platforms: [.macOS(.v15)], dependencies: dependencies, targets: targets, cxxLanguageStandard: .cxx20)

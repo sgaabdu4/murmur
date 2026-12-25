@@ -1,0 +1,113 @@
+# Installs Murmur and uses it like a person would: presses the key, speaks, reads what was typed, fixes a word, then removes it.
+param([string]$Setup, [string]$Out = "build\windows\tried")
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+$exe = "$env:LOCALAPPDATA\Programs\Murmur\Murmur.exe"
+$data = "$env:LOCALAPPDATA\Murmur"
+$script:failed = 0
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.Speech
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class Hands {
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+}
+"@
+function Check($name, $ok, $detail = "") {
+    if ($ok) { "PASS  $name  $detail" } else { "FAIL  $name  $detail"; $script:failed++ }
+}
+function Press-Talk { [Hands]::keybd_event(0xA3, 0x1D, 1, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Hands]::keybd_event(0xA3, 0x1D, 3, [UIntPtr]::Zero) }
+function Click($x, $y) { [Hands]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 100; [Hands]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Hands]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+function Wait-For($seconds, [scriptblock]$until) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end) { if (& $until) { return $true }; Start-Sleep -Milliseconds 100 }
+    $false
+}
+function Box { try { [IO.File]::ReadAllText("$Out\box.txt") } catch { "" } }
+function Picture($name) {
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    $pen = [System.Drawing.Graphics]::FromImage($image)
+    $pen.CopyFromScreen(0, 0, 0, 0, $image.Size)
+    $image.Save("$Out\$name.png")
+    $pen.Dispose(); $image.Dispose()
+}
+function Say($text, $file) {
+    $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+    $voice.SetOutputToWaveFile($file, (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono))
+    $voice.Speak($text)
+    $voice.Dispose()
+}
+
+Start-Process $Setup -ArgumentList "/VERYSILENT", "/SkipOpening=yes" -Wait
+Check "It installs without an administrator" (Test-Path $exe)
+
+New-Item -ItemType Directory -Force "$Out\clips" | Out-Null
+Say "Please book the meeting for Thursday afternoon." "$Out\clips\one.wav"
+Say "Um, I need twenty five copies of the report, and then we can go home." "$Out\clips\two.wav"
+$took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"" -Wait -PassThru }
+Check "It downloads the model and reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
+Get-Content "$Out\heard.json" -Encoding utf8
+
+$front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -WindowStyle Hidden -PassThru
+Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
+$murmur = Start-Process $exe -ArgumentList "--at-start", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
+Start-Sleep 5
+$murmur.Refresh()
+Check "It keeps running" (-not $murmur.HasExited) ("{0:n0} MB with the model loaded" -f ($murmur.WorkingSet64 / 1MB))
+$middle = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+Click ($middle.Width / 2) ($middle.Height / 2)
+[System.Windows.Forms.Clipboard]::SetText("my own copied text")
+
+Press-Talk
+Start-Sleep -Milliseconds 700
+Picture "1-listening"
+Press-Talk
+$from = Get-Date
+Check "It types what was said" (Wait-For 30 { (Box) -match "Thursday" }) ("'{0}' after {1:n1} seconds" -f (Box), ((Get-Date) - $from).TotalSeconds)
+Start-Sleep 1
+Check "The copied text is put back" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text") ([System.Windows.Forms.Clipboard]::GetText())
+
+Start-Sleep 3
+$first = Box
+[IO.File]::WriteAllText("$Out\edit.txt", $first.Replace("Thursday", "Thirzday"))
+$learned = Wait-For 15 { (Get-Content "$data\last-day\*.json" -Raw -ErrorAction Ignore) -match "Thirzday" }
+Check "It notices a word being fixed" $learned
+Picture "2-after-a-fix"
+
+$long = Box
+Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
+Check "A second dictation adds a space first" (Wait-For 30 { (Box).Length -gt $long.Length + 10 }) ("'{0}'" -f (Box))
+Check "The spacing is right" ((Box) -cmatch "\. Please")
+
+Start-Sleep 2
+$before = Box
+[Hands]::keybd_event(0xA3, 0x1D, 1, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[Hands]::keybd_event(0x41, 0x1E, 0, [UIntPtr]::Zero); [Hands]::keybd_event(0x41, 0x1E, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[Hands]::keybd_event(0xA3, 0x1D, 3, [UIntPtr]::Zero)
+Start-Sleep 5
+Check "Right Ctrl with another key does not dictate" ((Box) -eq $before)
+
+Start-Process $exe
+Start-Sleep 3
+Picture "3-settings"
+Check "Opening it twice keeps one copy" (@(Get-Process Murmur).Count -eq 1)
+
+$murmur.Refresh(); $busy = $murmur.TotalProcessorTime.TotalMilliseconds
+Start-Sleep 20
+$murmur.Refresh()
+Check "It rests when not used" (($murmur.TotalProcessorTime.TotalMilliseconds - $busy) -lt 100) ("{0:n0} ms of work in 20 seconds" -f ($murmur.TotalProcessorTime.TotalMilliseconds - $busy))
+$rested = Wait-For 130 { $murmur.Refresh(); $murmur.PrivateMemorySize64 -lt 150MB }
+Check "It frees the model after two minutes" $rested ("{0:n0} MB" -f ($murmur.PrivateMemorySize64 / 1MB))
+
+Stop-Process $front.Id -ErrorAction Ignore
+Start-Process $Setup -ArgumentList "/VERYSILENT" -Wait
+Check "Installing again closes the old copy and opens the new one" (Wait-For 20 { $now = @(Get-Process Murmur -ErrorAction Ignore); $now.Count -eq 1 -and $now[0].Id -ne $murmur.Id })
+Start-Process "$env:LOCALAPPDATA\Programs\Murmur\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+Check "Removing it leaves nothing behind" ((Wait-For 20 { -not (Test-Path $exe) }) -and -not (Test-Path $data))
+"$script:failed failed"
+exit $script:failed

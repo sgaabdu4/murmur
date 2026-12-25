@@ -307,7 +307,9 @@ func longNamesWithSoftEndings(_ heard: String, _ wanted: String) {
     #expect(await diary.ids() == [recent])
     #expect(await diary.entry(recent)?.fixes == [fix])
     #expect(try Diary.read(await diary.sound(recent)) == sound)
+#if os(macOS)
     #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+#endif
 
     try await diary.deleteAll()
     try await diary.add(fixes: [fix], to: recent)
