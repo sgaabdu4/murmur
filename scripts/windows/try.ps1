@@ -95,7 +95,7 @@ Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
 function Check-Waiting($why) {
     $waiting = Wait-For 30 { [System.Windows.Forms.Clipboard]::GetText() -match "Thursday" }
     Check "It stops $why and keeps the text" $waiting ([System.Windows.Forms.Clipboard]::GetText())
-    Check "Clipboard history leaves that text out" ([System.Windows.Forms.Clipboard]::GetDataObject().GetDataPresent("CanIncludeInClipboardHistory"))
+    Check "Clipboard history can keep that text" (-not [System.Windows.Forms.Clipboard]::GetDataObject().GetDataPresent("CanIncludeInClipboardHistory"))
     Start-Sleep 1
     Check "It types nothing by itself" ((Box) -notmatch "Thursday") (Box)
 }
