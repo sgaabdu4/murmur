@@ -23,7 +23,7 @@ public struct WordBook: Codable, Equatable, Sendable {
     /// The Mac owner's names. A dictation is far more likely to mean them than a lookalike such as Abbott.
     public var ownNames: Set<String>?
 
-    static let fixesForEverydayWord = 3
+    static let fixesForEverydayWord = 2
     private static let quietWords: Set<String> = [
         "the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "at", "for", "is", "it", "i", "we", "you",
         "that", "this", "was", "are", "be", "with", "as", "so", "if", "my", "your", "our",

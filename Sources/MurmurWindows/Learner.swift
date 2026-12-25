@@ -5,21 +5,23 @@ import MurmurCore
 final class Learner {
     var learned: (WordBook.Fix) -> Void = { _ in }
     private let store: Store
-    private var watch: Task<Void, Never>?
-    private static let settledAfter = 2
-    private static let watchFor = 90
+    private var watches: [Task<Void, Never>] = []
+    private static let lookEvery = Duration.milliseconds(300)
+    private static let settledAfter = 7
+    private static let watchFor = 1000
+    private static let mostAtOnce = 4
 
     init(store: Store) { self.store = store }
 
     func watch(_ typed: String, clip: Int?) {
-        watch?.cancel()
-        watch = Task { [weak self] in
+        if watches.count >= Self.mostAtOnce { watches.removeFirst().cancel() }
+        watches.append(Task { [weak self] in
             guard let field = await Self.field(holding: typed) else { return }
             var last = typed
             var same = 0
             var counted: Set<String> = []
             for _ in 0..<Self.watchFor {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: Self.lookEvery)
                 guard let self, !Task.isCancelled else { break }
                 guard let now = await field.text, !now.isEmpty else { break }
                 same = now == last ? same + 1 : 0
@@ -27,7 +29,7 @@ final class Learner {
                 if same == Self.settledAfter { self.compare(typed, last, &counted, clip) }
             }
             self?.finish(typed, last, &counted, clip)
-        }
+        })
     }
 
     /// Some apps only let their text be read a moment after the first ask, so keep trying for a few seconds.

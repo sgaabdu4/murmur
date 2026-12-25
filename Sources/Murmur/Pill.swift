@@ -54,7 +54,7 @@ struct PillView: View {
             case .message(let text):
                 Text(text).lineLimit(1)
             default:
-                Wave(levels: model.levels, state: model.state)
+                if model.state == .listening { Wave(levels: model.levels) } else { Dots() }
                 if pointedAt {
                     Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 18).padding(.leading, 16).padding(.trailing, 8)
                     SettingsButton(action: model.openSettings)
@@ -94,27 +94,42 @@ private struct SettingsButton: View {
 
 private struct Wave: View {
     let levels: [CGFloat]
-    let state: PillModel.State
     private static let shape: [CGFloat] = [0.35, 0.5, 0.65, 0.55, 0.8, 0.95, 1, 1, 0.95, 0.8, 0.55, 0.65, 0.5, 0.35]
 
     var body: some View {
         HStack(spacing: 3) {
             ForEach(Self.shape.indices, id: \.self) { i in
                 Capsule()
-                    .fill(.white.opacity(state == .listening ? 1 : 0.55))
+                    .fill(.white)
                     .frame(width: 3, height: height(i))
             }
         }
         .frame(height: 24)
         .animation(.easeOut(duration: 0.12), value: levels)
-        .accessibilityLabel(state == .listening ? "Listening" : "Finishing")
+        .accessibilityLabel("Listening")
     }
 
     private func height(_ i: Int) -> CGFloat {
-        guard state != .working else { return 4 }
         let fromMiddle = abs(CGFloat(i) - 6.5)
         let level = levels[max(0, levels.count - 1 - Int(fromMiddle * 1.2))]
         return 4 + 20 * Self.shape[i] * level
+    }
+}
+
+private struct Dots: View {
+    var body: some View {
+        TimelineView(.animation) { moment in
+            let turn = moment.date.timeIntervalSinceReferenceDate / 1.2
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle()
+                        .fill(.white.opacity(0.3 + 0.7 * max(0, sin((turn - Double(i) / 6) * 2 * .pi))))
+                        .frame(width: 6, height: 6)
+                }
+            }
+        }
+        .frame(width: 81, height: 24)
+        .accessibilityLabel("Writing")
     }
 }
 

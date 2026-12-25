@@ -26,6 +26,9 @@ private func isEveryday(_ word: String) -> Bool { everyday.contains(word.lowerca
     ("Hmm, uh, okay then.", "Okay then."),
     ("Views call services, services call the core.", "Views call services, services call the core."),
     ("I, I think so.", "I think so."),
+    ("It's not. It's not. I'm editing a word.", "It's not. I'm editing a word."),
+    ("It said it's not, it's not.", "It said it's not."),
+    ("It's not. It's never been.", "It's not. It's never been."),
     ("I basically kind of agree.", "I basically kind of agree."),
 ])
 func fillers(_ said: String, _ wanted: String) { #expect(Fillers.clean(said) == wanted) }
@@ -111,10 +114,9 @@ func ignoresOrdinaryEdits(_ typed: String, _ now: String) { #expect(ChangeFinder
     #expect(book.apply(to: "Ask Zorven.", isEverydayWord: isEveryday) == "Ask Zorvan.")
 }
 
-@Test func everydayWordNeedsThreeFixes() {
+@Test func everydayWordNeedsTwoFixes() {
     var book = WordBook()
     let change = Change(heard: "vessel", meant: "Vercel", previous: "the", next: "is")
-    #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
     #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
     #expect(book.apply(to: "A vessel.", isEverydayWord: isEveryday) == "A vessel.")
     #expect(book.learn(change, isEverydayWord: isEveryday) != nil)
@@ -124,7 +126,6 @@ func ignoresOrdinaryEdits(_ typed: String, _ now: String) { #expect(ChangeFinder
 @Test func leavingAWordAloneResetsTheCount() {
     var book = WordBook()
     let change = Change(heard: "vessel", meant: "Vercel")
-    _ = book.learn(change, isEverydayWord: isEveryday)
     _ = book.learn(change, isEverydayWord: isEveryday)
     book.keptAsTyped("vessel")
     #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
