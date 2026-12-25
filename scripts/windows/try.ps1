@@ -47,11 +47,39 @@ function Say($text, $file) {
 Start-Process $Setup -ArgumentList "/VERYSILENT", "/SkipOpening=yes" -Wait
 Check "It installs without an administrator" (Test-Path $exe)
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$kinds = [System.Windows.Automation.AutomationElement]
+function Settings-Parts {
+    $is = New-Object System.Windows.Automation.PropertyCondition $kinds::ClassNameProperty, "MurmurSettings"
+    $window = $kinds::RootElement.FindFirst("Children", $is)
+    if ($window) { $window.FindAll("Children", [System.Windows.Automation.Condition]::TrueCondition) }
+}
+function Notice { (Settings-Parts | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match "speech model" }) -join "" }
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+$open = [IO.File]::ReadAllText($hosts)
+[IO.File]::WriteAllText($hosts, $open + "`r`n10.255.255.1 huggingface.co`r`n")
+ipconfig /flushdns | Out-Null
+$blocked = Start-Process $exe -PassThru
+$from = Get-Date
+Check "It says it is connecting" (Wait-For 10 { (Notice) -match "Connecting" }) (Notice)
+Check "It explains when the site is blocked" (Wait-For 120 { (Notice) -match "Could not reach" }) ("'{0}' after {1:n0} seconds" -f (Notice), ((Get-Date) - $from).TotalSeconds)
+Picture "0-blocked"
+[IO.File]::WriteAllText($hosts, $open)
+ipconfig /flushdns | Out-Null
+$button = Settings-Parts | Where-Object { $_.Current.Name -eq "Try again" } | Select-Object -First 1
+$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+$seen = @{}
+$arrived = Wait-For 180 { $now = Notice; if ($now -match "(\d+) of 421") { $seen[$Matches[1]] = 1 }; (Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now }
+Check "Try again downloads the model" $arrived (Notice)
+Check "The amount goes up on screen" ($seen.Count -gt 1) ("{0} different amounts seen" -f $seen.Count)
+Stop-Process $blocked.Id
+$blocked.WaitForExit()
+
 New-Item -ItemType Directory -Force "$Out\clips" | Out-Null
 Say "Please book the meeting for Thursday afternoon." "$Out\clips\one.wav"
 Say "Um, I need twenty five copies of the report, and then we can go home." "$Out\clips\two.wav"
 $took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"" -Wait -PassThru }
-Check "It downloads the model and reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
+Check "It reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
 Get-Content "$Out\heard.json" -Encoding utf8
 
 $front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -PassThru
@@ -76,7 +104,6 @@ Start-Sleep 1
 Picture "2-typed"
 $murmur.Refresh(); $full = $murmur.WorkingSet64
 "      Memory with the model loaded: {0:n0} MB, {1:n0} MB of its own" -f ($full / 1MB), ($murmur.PrivateMemorySize64 / 1MB)
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $focus = [System.Windows.Automation.AutomationElement]::FocusedElement
 "      Text box: {0}, answers to {1}" -f $focus.Current.ClassName, (($focus.GetSupportedPatterns() | ForEach-Object ProgrammaticName) -join ", ")
 Check "The copied text is put back" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text") ([System.Windows.Forms.Clipboard]::GetText())

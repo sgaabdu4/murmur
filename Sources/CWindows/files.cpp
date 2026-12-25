@@ -39,18 +39,28 @@ struct Hash {
     }
 };
 
-std::string fetch(const char *url, const std::wstring &file, const char *sha256, MwProgress progress, void *context) {
+std::string fetch(const char *url, const std::wstring &file, const char *sha256, DWORD route, MwProgress progress, void *context, bool &isLost, LONGLONG &have) {
     std::wstring address = wide(url);
     wchar_t host[256], path[2048];
     URL_COMPONENTS parts{sizeof(parts)};
     parts.lpszHostName = host; parts.dwHostNameLength = 256;
     parts.lpszUrlPath = path; parts.dwUrlPathLength = 2048;
-    const std::string offline = "Could not reach the internet.";
-    if (!WinHttpCrackUrl(address.c_str(), 0, 0, &parts)) return offline;
-    Internet session{WinHttpOpen(L"Murmur", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
+    auto lost = [&] {
+        isLost = true;
+        return "Could not reach huggingface.co for the speech model (" + std::to_string(GetLastError()) + "). The internet may be off, or a security app may be blocking it.";
+    };
+    if (!WinHttpCrackUrl(address.c_str(), 0, 0, &parts)) return lost();
+    Internet session{WinHttpOpen(L"Murmur", route, nullptr, nullptr, 0)};
+    // Left alone, Windows looks up an address for ever and tries each dead one for a minute, five times over.
+    WinHttpSetTimeouts(session.h, 10000, 10000, 20000, 20000);
+    DWORD once = 1, wait = 20000;
+    BOOL both = TRUE;
+    WinHttpSetOption(session.h, WINHTTP_OPTION_CONNECT_RETRIES, &once, sizeof(once));
+    WinHttpSetOption(session.h, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &wait, sizeof(wait));
+    WinHttpSetOption(session.h, WINHTTP_OPTION_IPV6_FAST_FALLBACK, &both, sizeof(both));
     Internet connection{WinHttpConnect(session.h, host, parts.nPort, 0)};
     Internet request{WinHttpOpenRequest(connection.h, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)};
-    if (!request.h) return offline;
+    if (!request.h) return lost();
 
     std::wstring part = file + L".part";
     HANDLE out = CreateFileW(part.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -58,14 +68,14 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
     struct Close { HANDLE h; ~Close() { if (h) CloseHandle(h); } } close{out};
     Hash hash;
     std::vector<BYTE> buffer(1 << 16);
-    LONGLONG have = 0;
+    have = 0;
     DWORD n = 0;
     while (ReadFile(out, buffer.data(), (DWORD)buffer.size(), &n, nullptr) && n) { hash.add(buffer.data(), n); have += n; }
     if (have) {
         std::wstring range = L"Range: bytes=" + std::to_wstring(have) + L"-";
         WinHttpAddRequestHeaders(request.h, range.c_str(), (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
     }
-    if (!WinHttpSendRequest(request.h, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return offline;
+    if (!WinHttpSendRequest(request.h, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request.h, nullptr)) return lost();
     DWORD code = 0, size = sizeof(code);
     WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &size, nullptr);
     // 416 means the whole file was already here.
@@ -81,16 +91,16 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
         LONGLONG total = have + _wtoi64(length);
         int shown = -1;
         for (;;) {
-            if (!WinHttpReadData(request.h, buffer.data(), (DWORD)buffer.size(), &n)) return offline;
+            if (!WinHttpReadData(request.h, buffer.data(), (DWORD)buffer.size(), &n)) return lost();
             if (!n) break;
             DWORD wrote = 0;
             if (!WriteFile(out, buffer.data(), n, &wrote, nullptr) || wrote != n) return "Could not save the speech model. Is the disk full?";
             hash.add(buffer.data(), n);
             have += n;
-            int now = total > 0 ? (int)(200 * have / total) : 0;
-            if (now != shown) { shown = now; progress(context, now / 200.0); }
+            int now = total > 0 ? (int)(420 * have / total) : 0;
+            if (now != shown) { shown = now; progress(context, now / 420.0); }
         }
-        if (total > 0 && have < total) return offline;
+        if (total > 0 && have < total) return lost();
     }
     CloseHandle(out);
     close.h = nullptr;
@@ -103,7 +113,18 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
 }
 
 bool mw_download(const char *url, const char *file, const char *sha256, MwProgress progress, void *context, char **problem) {
-    std::string wrong = fetch(url, wide(file), sha256, progress, context);
+    std::string wrong;
+    LONGLONG before = 0;
+    // Straight there first, because looking for a proxy can hang on a home network. Work networks may need one.
+    for (int failed = 0; failed < 4; failed++) {
+        bool isLost = false;
+        LONGLONG have = 0;
+        wrong = fetch(url, wide(file), sha256, failed % 2 ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY, progress, context, isLost, have);
+        if (!isLost) break;
+        if (have > before) failed = -1;
+        before = have;
+        Sleep(2000);
+    }
     if (!wrong.empty()) *problem = copied(wrong);
     return wrong.empty();
 }

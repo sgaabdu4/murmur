@@ -61,10 +61,10 @@ void layout(bool resize) {
         ShowWindow(at(id), visible ? SW_SHOWNA : SW_HIDE);
     };
     bool canRetry = hasNotice && !isDownloading;
-    place(notice, left, y, canRetry ? wide - 100 : wide, 38, hasNotice);
+    place(notice, left, y, canRetry ? wide - 100 : wide, canRetry ? 60 : 22, hasNotice);
     place(again, right - 90, y, 90, 28, canRetry);
     place(progress, left, y + 24, wide, 8, isDownloading);
-    if (hasNotice) y += 52;
+    if (hasNotice) y += canRetry ? 74 : 52;
     for (auto [label, box] : {std::pair{keyLabel, keyBox}, {microphoneLabel, microphoneBox}, {tailLabel, tailBox}}) {
         place(label, left, y + 4, 200, 22);
         place(box, left + 200, y, wide - 200, 300);
@@ -117,7 +117,9 @@ void fill(const MwSettings &s) {
     hasNotice = isDownloading || !problem.empty();
     hasUpdates = s.has_updates;
     std::wstring said = isDownloading
-        ? L"Downloading the speech model, only once. " + std::to_wstring((int)(s.download * 421)) + L" of 421 MB." : problem;
+        ? s.download > 0 ? L"Downloading the speech model, only once. " + std::to_wstring((int)(s.download * 421)) + L" of 421 MB."
+                         : L"Connecting to download the speech model. About 421 MB, only once."
+        : problem;
     wchar_t old[512];
     GetWindowTextW(at(notice), old, 512);
     if (said != old) SetWindowTextW(at(notice), said.c_str());
