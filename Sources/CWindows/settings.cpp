@@ -57,7 +57,7 @@ void layout(bool resize) {
     const int left = 20, wide = 400, right = left + wide;
     int y = 18;
     auto place = [&](int id, int x, int top, int w, int h, bool visible = true) {
-        SetWindowPos(at(id), nullptr, px(x), px(top), px(w), px(h), SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(at(id), nullptr, px(x), px(top), px(w), px(h), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
         ShowWindow(at(id), visible ? SW_SHOWNA : SW_HIDE);
     };
     bool canRetry = hasNotice && !isDownloading;
@@ -91,6 +91,7 @@ void layout(bool resize) {
     place(fixList, left, y + 26, wide - 100, 100, learned);
     place(fixRemove, right - 90, y + 26, 90, 28, learned);
     if (learned) y += 138;
+    RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     if (!resize) return;
     RECT box{0, 0, px(right + left), px(y + 8)};
     AdjustWindowRectExForDpi(&box, (DWORD)GetWindowLongPtrW(window, GWL_STYLE), FALSE, 0, dpi);

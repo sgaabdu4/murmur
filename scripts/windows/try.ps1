@@ -70,6 +70,8 @@ $button = Settings-Parts | Where-Object { $_.Current.Name -eq "Try again" } | Se
 $place = $button.Current.BoundingRectangle
 Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
 $seen = @{}
+Wait-For 60 { (Notice) -match "of 421" } | Out-Null
+Picture "0-downloading"
 $arrived = Wait-For 180 { $now = Notice; if ($now -match "(\d+) of 421") { $seen[$Matches[1]] = 1 }; (Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now }
 Check "Try again downloads the model" $arrived (Notice)
 Check "The amount goes up on screen" ($seen.Count -gt 1) ("{0} different amounts seen" -f $seen.Count)
