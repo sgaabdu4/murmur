@@ -58,8 +58,8 @@ while ($waiting.Count) {
 if ($Version) {
     if ($Version -notmatch "^\d+\.\d+\.\d+$") { throw "The version must look like 1.0.0" }
     $key = ([xml](Get-Content "Resources\Info.plist")).SelectSingleNode("//key[text()='SUPublicEDKey']/following-sibling::string[1]").InnerText
-    Set-Content -NoNewline "$app\version.txt" $Version
-    Set-Content -NoNewline "$app\update-key.txt" $key
+    Set-Content -Path "$app\version.txt" -Value $Version -NoNewline
+    Set-Content -Path "$app\update-key.txt" -Value $key -NoNewline
 }
 $shown = if ($Version) { $Version } else { "0.0.0" }
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$shown" "Resources\windows\Murmur.iss"
