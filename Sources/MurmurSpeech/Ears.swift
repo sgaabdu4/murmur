@@ -31,6 +31,21 @@ public struct Tuning: Sendable {
     }
 }
 
+/// Fixed versions, so a change on the download site cannot reach anyone before it is tested here.
+enum Models {
+    static let lock: Void = {
+        var versions = [
+            "FluidInference/cohere-transcribe-2.0-nano-coreml": "e7abe35295a4d6e7cea3d8c81655f7223f10b31f",
+            "FluidInference/parakeet-tdt-0.6b-v2-coreml": "ee09c569f73759e6d44c9bd16766f477b2b36d39",
+        ]
+        // An older copy has no version on it, and checking it needs the internet, which would turn names off for anyone offline.
+        let names = CtcModels.defaultCacheDirectory()
+        let isOlderCopy = CtcModels.modelsExist(at: names) && !FileManager.default.fileExists(atPath: names.path + "/.fluidaudio-revision")
+        if !isOlderCopy { versions["FluidInference/parakeet-ctc-110m-coreml"] = "accdafd8cf8a2ff1cabe3c11e54416b405d409aa" }
+        ModelRegistry.revisionOverrides = versions
+    }()
+}
+
 struct Listener: Sendable {
     var write: @Sendable ([Float]) async throws -> ASRResult
     var close: @Sendable () async -> Void

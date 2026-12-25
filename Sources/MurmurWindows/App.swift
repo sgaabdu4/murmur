@@ -20,6 +20,8 @@ final class App {
     private var starting: Task<Bool, Never>?
     private var startedByThisPress = false
     private var hideLater: Task<Void, Never>?
+    private var stopLater: Task<Void, Never>?
+    private static let longest = Main.value(after: "--longest-recording").flatMap(Double.init) ?? longestRecording
     private var last: (samples: [Float], heard: String, wrote: String)?
     private static let holdToTalk = 0.6
 
@@ -37,6 +39,7 @@ final class App {
             let kind = item.rawValue
             Task { @Screen in App.shared.chose(kind) }
         }
+        mw_when_locked { @Sendable in Task { @Screen in App.shared.stopByItself() } }
         store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
         learner.learned = { [weak self] fix in self?.showLearned(fix) }
         mw_keys_start(store.choices.key) { @Sendable event, held in
@@ -83,6 +86,7 @@ final class App {
         case MW_MENU_SETTINGS: store.openSettings()
         case MW_MENU_UPDATES: mw_updates_check()
         case MW_MENU_MISTAKE: saveMistake()
+        case MW_MENU_RECORDINGS: mw_show_folder(Folder.data)
         case MW_MENU_QUIT: quit()
         default: break
         }
@@ -118,9 +122,15 @@ final class App {
         }
     }
 
+    /// Nobody asked for the text now, so it waits on the clipboard instead of going into whatever is in front.
+    private func stopByItself() {
+        Task { await finish(pastes: false) }
+    }
+
     private func cancelIfJustStarted() {
         guard startedByThisPress, phase == .recording else { return }
         phase = .finishing
+        stopLater?.cancel()
         hide()
         Task {
             _ = await starting?.value
@@ -132,27 +142,34 @@ final class App {
     private func begin() {
         phase = .recording
         hideLater?.cancel()
+        stopLater?.cancel()
+        stopLater = Task {
+            try? await Task.sleep(for: .seconds(Self.longest))
+            if !Task.isCancelled { stopByItself() }
+        }
         pill.reset()
         pill.state = .listening
         Task { try? await transcriber.load() }
         starting = Task { await recorder.start(microphone: store.choices.microphone) }
         Task {
             guard await starting?.value == false else { return }
+            stopLater?.cancel()
             phase = .idle
             showBriefly(.message("No microphone. Check Privacy settings."), for: 4)
         }
     }
 
-    private func finish() async {
+    private func finish(pastes: Bool = true) async {
         guard phase == .recording else { return }
         phase = .finishing
+        stopLater?.cancel()
         defer { phase = .idle }
         guard await starting?.value == true else { return }
         pill.state = .finishing
         let tail = TailWatcher(least: store.choices.tail)
         let stoppedAt = recorder.soFar().count
         let limit = Date().addingTimeInterval(tail.most + 1)
-        while !tail.isDone(samples: recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
+        while pastes, !tail.isDone(samples: recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()
@@ -164,6 +181,10 @@ final class App {
             last = (samples, heard, text)
             let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
+            guard pastes else {
+                _ = mw_leave_on_clipboard(text)
+                return showBriefly(.notPasted, for: 60)
+            }
             write(text, after: look.before, clip: clip, learns: !look.isPassword)
         } catch {
             if !look.isPassword { _ = keep(samples, heard: "", wrote: "") }

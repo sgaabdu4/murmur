@@ -11,7 +11,10 @@ enum Paster {
             for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
             return copy
         }
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return leave(text, on: board) }
+        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else {
+            leave(text)
+            return false
+        }
         await modifiersReleased()
         let offer = Offer(text)
         let item = NSPasteboardItem()
@@ -36,13 +39,14 @@ enum Paster {
             putBack(saved, on: board, unlessChangedFrom: mine)
             return true
         }
-        return leave(text, on: board)
+        leave(text)
+        return false
     }
 
-    private static func leave(_ text: String, on board: NSPasteboard) -> Bool {
+    static func leave(_ text: String) {
+        let board = NSPasteboard.general
         board.clearContents()
         board.setString(text, forType: .string)
-        return false
     }
 
     private static func putBack(_ saved: [NSPasteboardItem], on board: NSPasteboard, unlessChangedFrom mine: Int) {

@@ -4,9 +4,10 @@
 
 # Murmur
 
-**Talk. It types.**
+**Talk. It types. It learns.**
 
-Tiny, private dictation for Mac and Windows. Your voice never leaves your computer.
+Tiny, private dictation for Mac and Windows. Fix a word where you typed it, and Murmur remembers it next time.<br>
+Your voice never leaves your computer.
 
 **[Download for Mac](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg)**<br>
 macOS 15 or later, on a Mac with Apple silicon
@@ -28,11 +29,20 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 
 | Listening | Writing | Learning |
 |:---:|:---:|:---:|
-| <img src="docs/pill-listening.png" width="200" alt="Black pill with a white wave"> | <img src="docs/pill-writing.png" width="200" alt="Black pill with a row of dots"> | <img src="docs/pill-learned.png" width="240" alt="Black pill saying Learned kunafa, with an Undo button"> |
+| <img src="docs/pill-listening.png" width="200" alt="Black pill with a white wave"> | <img src="docs/pill-writing.png" width="200" alt="Black pill with a row of dots"> | <img src="docs/pill-learned.png" width="240" alt="Black pill saying Learned Kathryn, with an Undo button"> |
 
-## What it does
+## It learns from your edits
 
-- **Learns from you.** Correct a word where you typed it and Murmur remembers. You can also add your own words and names.
+Dictation apps often get the same name wrong again and again. With Murmur, you fix it like any other typo:
+
+1. Murmur writes "Catherine". Your friend is "Kathryn".
+2. Correct it right where you typed it.
+3. The pill says **Learned Kathryn**. From then on, Murmur writes it your way.
+
+There is nothing to train and no list to fill in. If it learned something you didn't mean, press **Undo**. You can see everything it has learned in settings, remove any of it, or add words and names yourself. It is more careful with everyday words, so one odd edit doesn't change how a common word is written. It all stays on your computer.
+
+## What else it does
+
 - **Tidies as it types.** "Um" and "uh" go. Repeated words go. Sentences get capitals, full stops and question marks.
 - **Writes numbers properly.** "Three thirty pm" becomes 3:30 pm, and "two hundred and fifty pounds" becomes £250.
 - **Knows Claude from cloud.** It uses the words around it to pick the right one.
@@ -43,7 +53,9 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 ## Private and light
 
 - Speech is turned into text on your computer. The internet is only used to download the speech models and to look for updates.
-- Recordings are kept for 24 hours so mistakes can be fixed, then deleted. You can turn this off in settings.
+- Recordings are kept for 24 hours so mistakes can be fixed, then deleted. If Murmur is closed at the time, they are deleted when it next opens. You can turn this off in settings.
+- Mistakes and test sentences you choose to save stay until you delete them. **Show saved recordings** in the menu opens their folder.
+- The microphone turns off after 30 minutes, or when the screen locks. What you said waits on the clipboard.
 - On a Mac, a typical short clip takes about 0.2 seconds to write.
 - It uses up to about 875 MB of memory on a Mac and 460 MB on Windows while working, and frees most of it two minutes after you stop.
 
@@ -77,7 +89,7 @@ On a Mac you need Xcode and an Apple Development certificate. On Windows you nee
 | `scripts/replay.sh` | Runs your last 24 hours of dictations through the current code and shows what changed |
 | `scripts/eval.sh dev` | Scores the rules on saved speech model output and lists the misses |
 | `scripts/windows/build.ps1` | Makes the Windows installer |
-| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub and publishes them |
+| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub, and publishes them once the owner approves |
 
 To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench hear build/eval-audio build/heard.json`. Cases marked `held` are for checking only. Do not tune rules on them.
 

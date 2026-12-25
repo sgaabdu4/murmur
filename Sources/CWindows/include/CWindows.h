@@ -39,6 +39,7 @@ void mw_keys_choose(int32_t key);
 
 // Typing
 bool mw_paste(const char *text);
+bool mw_leave_on_clipboard(const char *text);
 void *mw_field_focused(bool *is_password);
 char *mw_field_text(void *field, int32_t longest);
 char *mw_field_before_cursor(void *field);
@@ -53,8 +54,10 @@ void mw_pill_set(MwPillState state, const char *text);
 void mw_pill_levels(const float *levels, int32_t count);
 
 // Tray and windows
-typedef enum { MW_MENU_SETTINGS, MW_MENU_UPDATES, MW_MENU_MISTAKE, MW_MENU_QUIT } MwMenu;
+typedef enum { MW_MENU_SETTINGS, MW_MENU_UPDATES, MW_MENU_MISTAKE, MW_MENU_RECORDINGS, MW_MENU_QUIT } MwMenu;
 void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item));
+void mw_when_locked(void (*locked)(void));
+void mw_show_folder(const char *folder);
 void mw_run(void (*wake)(void));
 void mw_wake(void);
 void mw_quit(void);

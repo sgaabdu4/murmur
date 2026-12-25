@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run once by the owner. Saves what a release needs in GitHub's secrets, and the public update key in Info.plist.
+# Run once by the owner. Saves what a release needs in GitHub's release environment, which waits for the owner's approval, and the public update key in Info.plist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -41,12 +41,14 @@ folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 "$tools/generate_keys" --account murmur -x "$folder/sparkle" >/dev/null
 
-base64 -i "$certificate" | gh secret set CERTIFICATE -R "$repo"
-printf '%s' "$password" | gh secret set CERTIFICATE_PASSWORD -R "$repo"
-gh secret set NOTARY_KEY -R "$repo" < "$notary"
-printf '%s' "$key_id" | gh secret set NOTARY_KEY_ID -R "$repo"
-printf '%s' "$issuer" | gh secret set NOTARY_ISSUER -R "$repo"
-gh secret set SPARKLE_KEY -R "$repo" < "$folder/sparkle"
+base64 -i "$certificate" | gh secret set CERTIFICATE -R "$repo" --env release
+printf '%s' "$password" | gh secret set CERTIFICATE_PASSWORD -R "$repo" --env release
+gh secret set NOTARY_KEY -R "$repo" --env release < "$notary"
+printf '%s' "$key_id" | gh secret set NOTARY_KEY_ID -R "$repo" --env release
+printf '%s' "$issuer" | gh secret set NOTARY_ISSUER -R "$repo" --env release
+gh secret set SPARKLE_KEY -R "$repo" --env release < "$folder/sparkle"
+
+for old in CERTIFICATE CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER SPARKLE_KEY; do gh secret delete "$old" -R "$repo" 2>/dev/null || true; done
 
 plutil -replace SUPublicEDKey -string "$public" Resources/Info.plist
 echo "Done. The secrets are on GitHub and the public update key is in Resources/Info.plist."

@@ -2,10 +2,11 @@
 # Makes build/release/Murmur-VERSION.dmg, signed with Developer ID.
 # With NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER set, Apple checks it too.
 # With SPARKLE_KEY set, it also writes the update feed.
+# Give it an app that is already built, and it only signs, so the keys are never near a build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="${1:?Usage: scripts/release.sh 1.0.0}"
+version="${1:?Usage: scripts/release.sh 1.0.0 [Murmur.app]}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "The version must look like 1.0.0"; exit 1; }
 repo="https://github.com/sgaabdu4/murmur"
 app="build/Murmur.app"
@@ -15,7 +16,8 @@ dmg="$out/Murmur-$version.dmg"
 identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | sed -n 1p)"
 [ -n "$identity" ] || { echo "No Developer ID Application certificate found"; exit 1; }
 
-scripts/bundle.sh
+if [ -z "${2:-}" ]; then scripts/bundle.sh; elif [ "$2" != "$app" ]; then echo "The app must be at $app"; exit 1; fi
+[ -d "$app" ] || { echo "$app is missing"; exit 1; }
 plist="$app/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
