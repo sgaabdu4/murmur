@@ -4,21 +4,48 @@ import Foundation
 struct Medical: Sendable {
     static let standard = Medical(words: MedicalWords.general, drugs: MedicalWords.drugs, lookAlikes: MedicalWords.lookAlikes)
 
-    private struct Term: Sendable { var word: String; var key: [UInt8] }
-    private let terms: [Term]
-    private let listed: Set<String>
-    private let lookAlikes: Set<String>
-    private let drugs: Set<String>
-    private let british: [String: String]
+    /// Lists kept as plain bytes, because thousands of separate strings would take several times the memory.
+    private struct Packed: Sendable {
+        var bytes: [UInt8] = []
+        var starts: [UInt32] = [0]
+        var count: Int { starts.count - 1 }
+        subscript(i: Int) -> ArraySlice<UInt8> { bytes[Int(starts[i])..<Int(starts[i + 1])] }
+        mutating func add(_ new: some Collection<UInt8>) {
+            bytes.append(contentsOf: new)
+            starts.append(UInt32(bytes.count))
+        }
+        func find(_ wanted: [UInt8]) -> Int? {
+            var low = 0, high = count
+            while low < high {
+                let middle = (low + high) / 2
+                if self[middle].lexicographicallyPrecedes(wanted) { low = middle + 1 } else { high = middle }
+            }
+            return low < count && self[low].elementsEqual(wanted) ? low : nil
+        }
+    }
+
+    private var words = Packed(), folded = Packed(), lookAlikes = Packed(), keys = Packed()
+    private var keyWords: [UInt32] = [], shared: [UInt8] = [], isDrug: [Bool] = []
 
     init(words: [String], drugs: [String], lookAlikes: [String]) {
-        let all = words + drugs, folded = all.map { Self.plain($0.lowercased()) }
-        var seen: Set<[UInt8]> = []
-        self.lookAlikes = Set(lookAlikes)
-        self.drugs = Set(drugs)
-        terms = all.map { Term(word: $0, key: Self.key($0)) }.filter { $0.key.count >= 5 && seen.insert($0.key).inserted }
-        british = Dictionary(zip(folded, all), uniquingKeysWith: { first, _ in first })
-        listed = Set(all.map { $0.lowercased() } + folded)
+        let less: ([UInt8], [UInt8]) -> Bool = { $0.lexicographicallyPrecedes($1) }
+        let marked = words.map { ($0, false) } + drugs.map { ($0, true) }
+        let all = marked.map { (word: $0.0, isDrug: $0.1, folded: Array(Self.plain($0.0.lowercased()).utf8)) }.sorted { less($0.folded, $1.folded) }
+        var sounds: [(key: [UInt8], word: UInt32)] = []
+        for one in all where folded.count == 0 || !folded[folded.count - 1].elementsEqual(one.folded) {
+            sounds.append((Self.key(one.word), UInt32(self.words.count)))
+            self.words.add(one.word.utf8)
+            folded.add(one.folded)
+            isDrug.append(one.isDrug)
+        }
+        for word in lookAlikes.map({ Array($0.utf8) }).sorted(by: less) { self.lookAlikes.add(word) }
+        var last: [UInt8] = []
+        for (key, word) in sounds.sorted(by: { less($0.key, $1.key) }) where key.count >= 5 && key != last {
+            shared.append(UInt8(zip(last, key).prefix { $0 == $1 }.count))
+            keys.add(key)
+            keyWords.append(word)
+            last = key
+        }
     }
 
     private static let spellings: [(String, String)] = [
@@ -29,11 +56,39 @@ struct Medical: Sendable {
     private static let sounds: [(String, String)] = [
         ("ph", "f"), ("ght", "t"), ("th", "t"), ("ck", "k"), ("sch", "sk"), ("ch", "k"), ("qu", "kw"), ("q", "k"), ("x", "ks"), ("rh", "r"), ("y", "i"),
     ]
-    static func plain(_ word: String) -> String { spellings.reduce(word) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: $1.1) : $0 } }
+    private static func swaps(_ pairs: [(String, String)]) -> [(from: [UInt8], to: [UInt8], letters: UInt32)] {
+        pairs.map { (Array($0.utf8), Array($1.utf8), letters($0.utf8)) }
+    }
+    private static let spellingBytes = swaps(spellings)
+    private static let soundBytes = swaps(sounds)
+
+    private static func letters(_ text: some Sequence<UInt8>) -> UInt32 {
+        text.reduce(0) { $1 >= 97 && $1 <= 122 ? $0 | 1 << UInt32($1 - 97) : $0 }
+    }
+
+    private static func swapping(_ text: [UInt8], _ pairs: [(from: [UInt8], to: [UInt8], letters: UInt32)]) -> [UInt8] {
+        var text = text, has = letters(text)
+        for pair in pairs where pair.letters & ~has == 0 && text.count >= pair.from.count {
+            var out: [UInt8] = [], i = 0, isChanged = false
+            while i < text.count {
+                if text[i] == pair.from[0], text[i...].starts(with: pair.from) {
+                    if !isChanged { out = Array(text[..<i]); isChanged = true }
+                    out += pair.to
+                    i += pair.from.count
+                } else {
+                    if isChanged { out.append(text[i]) }
+                    i += 1
+                }
+            }
+            if isChanged { (text, has) = (out, letters(out)) }
+        }
+        return text
+    }
+
+    static func plain(_ word: String) -> String { String(decoding: swapping(Array(word.utf8), spellingBytes), as: UTF8.self) }
 
     static func key(_ word: String) -> [UInt8] {
-        let text = sounds.reduce(String(plain(word.lowercased()).filter { $0.isASCII && $0.isLetter })) { $0.contains($1.0) ? $0.replacingOccurrences(of: $1.0, with: $1.1) : $0 }
-        var letters = Array(text.utf8)
+        var letters = swapping(swapping(Array(word.lowercased().utf8), spellingBytes).filter { $0 >= 97 && $0 <= 122 }, soundBytes)
         for i in letters.indices {
             if letters[i] == c("c") { letters[i] = i + 1 < letters.count && (letters[i + 1] == c("e") || letters[i + 1] == c("i")) ? c("s") : c("k") }
             if letters[i] == c("z") { letters[i] = c("s") }
@@ -57,44 +112,61 @@ struct Medical: Sendable {
         return table
     }()
 
-    static func distance(_ a: [UInt8], _ b: [UInt8], limit: Float) -> Float? {
-        var row = [Float](repeating: 0, count: b.count + 1)
-        for j in b.indices { row[j + 1] = row[j] + gap[Int(b[j]) - 97] }
-        for x in a {
-            let x = Int(x) - 97
-            var corner = row[0], low = corner + gap[x]
-            row[0] = low
-            for j in b.indices {
-                let y = Int(b[j]) - 97, up = row[j + 1]
-                let value = min(up + gap[x], row[j] + gap[y], corner + swap[x * 26 + y])
-                corner = up
-                row[j + 1] = value
-                low = min(low, value)
-            }
-            if low > limit { return nil }
-        }
-        return row[b.count] <= limit ? row[b.count] : nil
-    }
-
     private static let small: Set<String> = ["a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "for", "is", "it", "by", "be", "as", "are", "was", "i", "we", "he", "she"]
 
-    func best(_ heard: String, least: Float) -> (word: String, score: Float, next: Float)? {
-        let key = Self.key(heard)
+    /// The words are in order of sound, so those that begin alike share one calculation, and a beginning that cannot match is skipped whole.
+    func best(_ heard: String, least: Float) -> (word: Int, score: Float, next: Float)? {
+        let key = Self.key(heard).map { Int($0) - 97 }
         guard key.count >= 5 else { return nil }
-        var word = "", score: Float = 0, next: Float = 0
-        for term in terms where abs(term.key.count - key.count) <= 4 {
-            let longest = Float(max(term.key.count, key.count))
-            guard let far = Self.distance(key, term.key, limit: (1 - least + 0.06) * longest) else { continue }
-            let here = 1 - far / longest
-            if here > score { (word, score, next) = (term.word, here, score) } else if here > next { next = here }
+        let width = key.count + 1, longest = key.count + 4, room = 1 - least + 0.06, most = room * Float(longest)
+        var word = -1, score: Float = 0, next: Float = 0
+        return withUnsafeTemporaryAllocation(of: Float.self, capacity: width * (longest + 1)) { rows in
+            keys.bytes.withUnsafeBufferPointer { bytes in
+                Self.gap.withUnsafeBufferPointer { gap in
+                    Self.swap.withUnsafeBufferPointer { swap in
+                        rows[0] = 0
+                        for j in 1..<width { rows[j] = rows[j - 1] + gap[key[j - 1]] }
+                        var ready = 0, dead = Int.max
+                        for i in 0..<keys.count {
+                            let same = Int(shared[i])
+                            if same >= dead { continue }
+                            dead = .max
+                            ready = min(ready, same)
+                            let start = Int(keys.starts[i]), count = Int(keys.starts[i + 1]) - start
+                            let size = Float(max(count, key.count)), limit = room * size
+                            guard count <= longest, Float(abs(count - key.count)) * 0.5 <= limit else { continue }
+                            while ready < count {
+                                let x = Int(bytes[start + ready]) - 97, above = ready * width, here = above + width
+                                var low = rows[above] + gap[x]
+                                rows[here] = low
+                                for j in 1..<width {
+                                    let y = key[j - 1]
+                                    let value = min(rows[above + j] + gap[x], rows[here + j - 1] + gap[y], rows[above + j - 1] + swap[x * 26 + y])
+                                    rows[here + j] = value
+                                    low = min(low, value)
+                                }
+                                ready += 1
+                                if low > most { dead = ready; break }
+                            }
+                            let far = rows[ready * width + width - 1]
+                            guard ready == count, dead == .max, far <= limit else { continue }
+                            let likeness = 1 - far / size
+                            if likeness > score { (word, score, next) = (Int(keyWords[i]), likeness, score) } else if likeness > next { next = likeness }
+                        }
+                        return score > 0 ? (word, score, next) : nil
+                    }
+                }
+            }
         }
-        return score > 0 ? (word, score, next) : nil
     }
+
+    private func index(_ word: String) -> Int? { folded.find(Array(Self.plain(word).utf8)) }
+    private func spelling(_ i: Int) -> String { String(decoding: words[i], as: UTF8.self) }
 
     func knows(_ word: String) -> Bool {
         let word = word.lowercased()
-        return listed.contains(word) || british[Self.plain(word)] != nil || lookAlikes.contains(word) || listed.contains(word + "s")
-            || (word.hasSuffix("s") && listed.contains(String(word.dropLast()))) || Self.isBuilt(word)
+        return index(word) != nil || lookAlikes.find(Array(word.utf8)) != nil || index(word + "s") != nil
+            || (word.hasSuffix("s") && index(String(word.dropLast())) != nil) || Self.isBuilt(word)
     }
 
     private static let starts = [
@@ -112,7 +184,9 @@ struct Medical: Sendable {
         "abdominal", "thoracic", "cranial", "muscular", "venous", "dermal", "cutaneous", "gastric", "intestinal", "nasal", "ocular", "oral", "renal", "spinal", "uterine", "vaginal", "articular", "arterial",
         "cardiac", "cellular", "medullary", "nuclear", "orbital", "osseous", "pubic", "rectal", "tubular", "vesical", "esophageal", "oesophageal", "pharyngeal", "laryngeal", "tracheal", "bronchial", "scapular", "clavicular", "costal", "phrenic", "hepatic", "splenic", "colic", "cecal", "ureteral", "vesicular", "mandibular", "maxillary", "occipital", "temporal", "parietal", "frontal", "sacral", "lumbar", "ovarian", "tubal", "fetal", "natal", "operative", "partum", "prandial", "menopausal", "menstrual", "bacterial", "viral", "fungal", "logist", "logists", "logical", "tonic", "tonia", "tension", "tensive", "dense", "intense", "calcified",
     ]
+    private static let tails = ends + ends.filter { $0.hasPrefix("o") }.map { String($0.dropFirst()) }
     private static func isBuilt(_ word: String) -> Bool {
+        guard word.utf8.count > 4, tails.contains(where: word.hasSuffix) else { return false }
         func rest(_ left: Substring, _ depth: Int) -> Bool {
             if depth > 0, ends.contains(String(left)) || ends.contains("o" + left) { return true }
             guard depth < 3 else { return false }
@@ -138,34 +212,42 @@ struct Medical: Sendable {
         let own = Set(own.flatMap { $0.lowercased().split(separator: " ").map(String.init) })
         return Line.join(Line.split(text).map { line in
             let tokens = line.tokens
-            var found: [(rank: Float, start: Int, count: Int, word: String, score: Float)] = []
-            let isKnown = tokens.map { $0.word.count < 2 || $0.word.contains(where: \.isNumber) || own.contains(splitPossessive($0.key).base) || knows($0.word) || isEverydayWord($0.word.lowercased()) || isEverydayWord($0.word) }
+            var found: [(start: Int, count: Int, word: String, score: Float)] = []
+            let isMedical = tokens.map { own.contains($0.key) || knows($0.word) }
+            let isKnown = zip(tokens, isMedical).map { $1 || $0.word.count < 2 || $0.word.contains(where: \.isNumber) || isEverydayWord($0.word.lowercased()) || own.contains(splitPossessive($0.key).base) || isEverydayWord($0.word) }
             for start in tokens.indices {
                 for count in 1...3 where start + count <= tokens.count {
                     let span = tokens[start..<(start + count)]
                     if span.dropLast().contains(where: { !$0.after.isEmpty }) || span.dropFirst().contains(where: { !$0.before.isEmpty }) || span.contains(where: { $0.word.isEmpty || $0.word.contains(where: { $0.isNumber || $0 == "." || $0 == "@" || $0 == "/" }) }) { break }
-                    let allKnown = isKnown[start..<(start + count)].allSatisfy { $0 }
-                    if (count == 1 && allKnown) || (count > 1 && span.contains { knows($0.word) || own.contains($0.key) }) { continue }
+                    let allKnown = isKnown[start..<(start + count)].allSatisfy { $0 }, hasMedical = isMedical[start..<(start + count)].contains(true)
+                    if (count == 1 && allKnown) || (count > 1 && hasMedical && (allKnown || span.contains { own.contains($0.key) })) { continue }
                     let joined = span.map(\.word).joined()
-                    let least: Float = allKnown ? 0.94 : count == 1 ? 0.85 : 0.90
+                    let least: Float = allKnown ? 0.94 : count == 1 ? 0.85 : 0.86
                     if allKnown, joined.count < 8 || Self.small.contains(span.first!.key) { continue }
-                    if count > 1, Self.small.contains(span.last!.key) || (Self.small.contains(span.first!.key) && !["a", "an"].contains(span.first!.key)) { continue }
-                    guard let best = best(joined, least: least), best.score >= max(least, drugs.contains(best.word) ? 0.88 : 0), best.score - best.next >= 0.06, !Self.meansOther(joined, best.word) else { continue }
+                    if count > 1, Self.small.contains(span.last!.key) { continue }
+                    guard let best = best(joined, least: least), best.score >= max(least, isDrug[best.word] ? 0.86 : 0), best.score - best.next >= 0.06 else { continue }
+                    let word = spelling(best.word)
+                    if count > 1, hasMedical, best.score < 0.99 { continue }
+                    if count > 1, Self.small.contains(span.first!.key), !["a", "an"].contains(span.first!.key) {
+                        let alone = self.best(span.dropFirst().map(\.word).joined(), least: 0.80)?.score ?? 0
+                        if best.score < 0.90 || best.score - alone < 0.08 { continue }
+                    }
+                    if Self.meansOther(joined, word) { continue }
                     let isNamed = count == 1 && span.first!.word.first?.isUppercase == true && !(start == 0 || tokens[start - 1].endsSentence)
                     if isNamed, best.score < 0.90 { continue }
-                    if allKnown, Self.key(best.word).count < 8 { continue }
-                    if best.score < 0.90, min(Self.key(joined).count, Self.key(best.word).count) <= 8 { continue }
-                    found.append((best.score, start, count, best.word, best.score))
+                    if allKnown, Self.key(word).count < 8 { continue }
+                    if best.score < 0.90, min(Self.key(joined).count, Self.key(word).count) <= 8 { continue }
+                    found.append((start, count, word, best.score))
                 }
             }
-            var taken = Set<Int>(), picks: [Int: (count: Int, word: String, score: Float)] = [:]
-            for one in found.sorted(by: { ($0.rank, -$0.count, -$0.start) > ($1.rank, -$1.count, -$1.start) }) where taken.isDisjoint(with: one.start..<(one.start + one.count)) {
+            var taken = Set<Int>(), picks: [Int: (count: Int, word: String)] = [:]
+            for one in found.sorted(by: { ($0.score, -$0.count, -$0.start) > ($1.score, -$1.count, -$1.start) }) where taken.isDisjoint(with: one.start..<(one.start + one.count)) {
                 taken.formUnion(one.start..<(one.start + one.count))
-                picks[one.start] = (one.count, one.word, one.score)
+                picks[one.start] = (one.count, one.word)
             }
             for i in tokens.indices where picks[i] == nil && !taken.contains(i) && tokens[i].word.count > 4 {
                 let word = tokens[i].word.lowercased()
-                if !listed.contains(word), !own.contains(word), let same = british[Self.plain(word)] { picks[i] = (1, same, 1) }
+                if !own.contains(word), let same = index(word).map(spelling), same.lowercased() != word { picks[i] = (1, tokens[i].word.first!.isUppercase ? same.prefix(1).uppercased() + same.dropFirst() : same) }
             }
             var written: [Token] = []
             var i = 0
