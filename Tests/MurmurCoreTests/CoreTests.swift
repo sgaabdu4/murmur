@@ -589,7 +589,7 @@ func keepsFilesAndBrands(heard: String, soundsLikeClaude: String, wanted: String
 
 private let ordinary = Set("""
     a adrenaline and arm on ask can carmen clara corey daily fractured give had has he hillary i is meet need needs of oxygen patient piper pressure prima queen \
-    ready report river said she started stop summarise takes tests the this to today tomorrow was with
+    ready report river said she started stop summarise takes tests the this to today tomorrow was with planters impairment median nerve sensation cessation along mild attention pointing tremor fast past there vowel sounds present every word rude effect reduced power smoking clinic left door
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
 @Test(arguments: [
@@ -604,13 +604,18 @@ private let ordinary = Set("""
     ("Hemoglobin is ready.", "Haemoglobin is ready."),
     ("Give on dancetron today.", "Give ondansetron today."),
     ("He takes levo carnitine daily.", "He takes levocarnitine daily."),
+    ("He takes Glycomit daily.", "He takes Glycomet daily."),
+    ("There was attention tremor and fast pointing.", "There was intention tremor and past pointing."),
+    ("There was mild impairment of cessation along the median nerve.", "There was mild impairment of sensation along the median nerve."),
+    ("The planters were downgoing.", "The plantars were downgoing."),
 ])
 func writesMedicalWords(heard: String, wanted: String) {
     #expect(Cleaner.clean(heard, book: WordBook(words: []), isEverydayWord: { ordinary.contains($0.lowercased()) }) == wanted)
 }
 
 @Test(arguments: [
-    "She had hyperkalaemia.", "She had hypokalaemia.", "The patient is hypoglycaemic today.", "He has a hemithorax.", "He takes chloroxine daily.",
+    "Smoking cessation was reduced in the left clinic.", "The planters are on the left of the door.", "The effect was reduced power.", "Fast pointing is rude.", "Vowel sounds are present in every word.",
+    "I need to meet Lar tomorrow.", "She had hyperkalaemia.", "She had hypokalaemia.", "The patient is hypoglycaemic today.", "He has a hemithorax.", "He takes chloroxine daily.",
     "He takes clinidine daily.", "She takes hydroxyzine daily.", "She takes hydralazine daily.", "Clara said the report is ready.", "I need to meet Hillary tomorrow.",
 ])
 func leavesRealMedicalWordsAndNames(text: String) {

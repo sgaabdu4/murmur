@@ -228,6 +228,7 @@ struct Medical: Sendable {
                     guard let best = best(joined, least: least), best.score >= max(least, isDrug[best.word] ? 0.86 : 0), best.score - best.next >= 0.06 else { continue }
                     let word = spelling(best.word)
                     if count > 1, hasMedical, best.score < 0.99 { continue }
+                    if count > 1, word.first!.isUppercase, best.score < 0.94 { continue }
                     if count > 1, Self.small.contains(span.first!.key), !["a", "an"].contains(span.first!.key) {
                         let alone = self.best(span.dropFirst().map(\.word).joined(), least: 0.80)?.score ?? 0
                         if best.score < 0.90 || best.score - alone < 0.08 { continue }
