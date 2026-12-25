@@ -13,9 +13,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
-        with:
-          source: swift.org
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
+      - run: scripts/windows/install-swift.ps1
+      - run: swift --version
       - run: swift test
