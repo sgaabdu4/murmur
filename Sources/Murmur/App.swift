@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private enum Phase { case idle, recording, finishing }
     private var phase = Phase.idle
+    private var loadingSpeech = false
     private var starting: Task<Bool, Never>?
     private var startedByThisPress = false
     private var hideLater: Task<Void, Never>?
@@ -54,31 +55,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func prepare() async {
-        if !Self.ears.isDownloaded { openSettings() }
-        await loadSpeech()
+        let mayListen = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        if !Self.ears.isDownloaded || !mayListen || !AXIsProcessTrusted() { openSettings() }
+        async let loaded: Void = loadSpeech()
         _ = await AVCaptureDevice.requestAccess(for: .audio)
         if !AXIsProcessTrusted() {
             AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             while !AXIsProcessTrusted() { try? await Task.sleep(for: .seconds(1)) }
         }
+        await loaded
         watcher.start()
         recorder.prepare(microphone: store.microphone)
     }
 
     private func loadSpeech() async {
         let needsDownload = !Self.ears.isDownloaded
-        guard store.download == nil else { return }
+        guard !loadingSpeech else { return }
+        loadingSpeech = true
+        defer { loadingSpeech = false }
         store.problem = nil
-        if needsDownload { store.download = 0 }
+        store.speech = needsDownload ? .downloading(0) : .preparing
         do {
             try await transcriber.load(words: store.book.words) { part in
                 guard needsDownload else { return }
-                Task { @MainActor [store = self.store] in store.download = part }
+                Task { @MainActor [store = self.store] in
+                    guard case .downloading = store.speech else { return }
+                    store.speech = part < 1 ? .downloading(part) : .preparing
+                }
             }
+            store.speech = .ready
         } catch {
             store.problem = "The speech model could not be loaded: \(error.localizedDescription)"
+            store.speech = .failed
         }
-        store.download = nil
     }
 
     /// Quitting or updating must not lose what is being said.
