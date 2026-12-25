@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 
 /// The last day of dictations, so a mistake can be replayed later.
 public actor Diary {
@@ -68,27 +68,12 @@ public actor Diary {
     }
 
     public static func write(_ samples: [Float], to file: URL) throws {
+        guard !samples.isEmpty else { throw Problem.nothingToWrite }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Sound.rate), channels: 1, interleaved: false)!
-        guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        buffer.frameLength = buffer.frameCapacity
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
-        try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer)
+        try Wav.pack(samples).write(to: file)
     }
 
-    public static func read(_ file: URL) throws -> [Float] {
-        let file = try AVAudioFile(forReading: file, commonFormat: .pcmFormatFloat32, interleaved: false)
-        precondition(file.fileFormat.sampleRate == Double(Sound.rate) && file.fileFormat.channelCount == 1, "need 16 kHz mono")
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536)!
-        var samples: [Float] = []
-        // One read can stop short of the end of the file.
-        while file.framePosition < file.length {
-            try file.read(into: buffer)
-            guard buffer.frameLength > 0 else { break }
-            samples += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
-        }
-        return samples
-    }
+    public static func read(_ file: URL) throws -> [Float] { try Wav.unpack(Data(contentsOf: file)) }
+
+    public enum Problem: Error { case nothingToWrite, notASound, notSixteenKilohertzMono }
 }
