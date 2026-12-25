@@ -202,11 +202,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let before = FocusedField.focused()?.characterBeforeCursor
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
         if await Paster.paste(needsSpace ? " " + text : text) {
-            hide()
             learner.watch(text, clip: clip)
-            if let fix = waitingToShow { waitingToShow = nil; showBriefly(.learned(fix), for: 5) }
+            if let fix = waitingToShow {
+                waitingToShow = nil
+                showBriefly(.learned(fix), for: 5)
+            } else {
+                showBriefly(.done, for: 1)
+            }
         } else {
-            showBriefly(.message("Copied. Press Command V to paste."), for: 4)
+            showBriefly(.notPasted, for: 5)
         }
     }
 

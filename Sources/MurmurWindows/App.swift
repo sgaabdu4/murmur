@@ -181,11 +181,15 @@ final class App {
     private func write(_ text: String, after before: Character?, clip: Int?, learns: Bool) {
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
         if mw_paste(needsSpace ? " " + text : text) {
-            hide()
             if learns { learner.watch(text, clip: clip) }
-            if let fix = waitingToShow { waitingToShow = nil; showBriefly(.learned(fix), for: 5) }
+            if let fix = waitingToShow {
+                waitingToShow = nil
+                showBriefly(.learned(fix), for: 5)
+            } else {
+                showBriefly(.done, for: 1)
+            }
         } else {
-            showBriefly(.message("Copied. Press Ctrl V to paste."), for: 4)
+            showBriefly(.notPasted, for: 5)
         }
     }
 

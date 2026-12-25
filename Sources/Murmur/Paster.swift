@@ -36,7 +36,7 @@ enum Paster {
             putBack(saved, on: board, unlessChangedFrom: mine)
             return true
         }
-        return board.changeCount == mine ? leave(text, on: board) : false
+        return leave(text, on: board)
     }
 
     private static func leave(_ text: String, on board: NSPasteboard) -> Bool {
