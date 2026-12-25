@@ -43,7 +43,7 @@ jobs:
           name: Murmur-app
           path: build/Murmur.tar
           if-no-files-found: error
-  # Only this job can use the keys. It waits for the owner's approval and builds nothing.
+  # Only this job uses the keys, and it builds nothing.
   release:
     needs: [windows, mac]
     runs-on: macos-26

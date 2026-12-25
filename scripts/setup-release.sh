@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run once by the owner. Saves what a release needs in GitHub's release environment, which waits for the owner's approval, and the public update key in Info.plist.
+# Run once by the owner. Saves what a release needs in GitHub's release environment, which only version tags can use, and the public update key in Info.plist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
