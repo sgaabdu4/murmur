@@ -1,0 +1,474 @@
+import Foundation
+import Testing
+
+@testable import MurmurCore
+
+private let everyday: Set<String> = [
+    "cloud", "there", "their", "tail", "scale", "code", "codecs", "vessel", "the", "is", "meeting", "form", "from",
+]
+private func isEveryday(_ word: String) -> Bool { everyday.contains(word.lowercased()) }
+
+@Test(arguments: [
+    ("Um, I think we should go.", "I think we should go."),
+    ("I think, um, we should go.", "I think we should go."),
+    ("So uh the the plan is ready.", "So the plan is ready."),
+    ("I want it, you know, done.", "I want it, done."),
+    ("You know, I like it.", "I like it."),
+    ("Do you know what I mean?", "Do you know what I mean?"),
+    ("I mean it.", "I mean it."),
+    ("It is like a boat.", "It is like a boat."),
+    ("That is done, um.", "That is done."),
+    ("He had had enough.", "He had had enough."),
+    ("Call 5 5 5.", "Call 5 5 5."),
+    ("Take her to the ER now.", "Take her to the ER now."),
+    ("Uh-huh, yes.", "Uh-huh, yes."),
+    ("Um.", ""),
+    ("Hmm, uh, okay then.", "Okay then."),
+    ("Views call services, services call the core.", "Views call services, services call the core."),
+    ("I, I think so.", "I think so."),
+    ("I basically kind of agree.", "I basically kind of agree."),
+])
+func fillers(_ said: String, _ wanted: String) { #expect(Fillers.clean(said) == wanted) }
+
+@Test(arguments: [
+    ("I asked cloud to fix it.", "I asked Claude to fix it."),
+    ("Open cloud code.", "Open Claude Code."),
+    ("Claude Code, please.", "Claude Code, please."),
+    ("Claudopus wrote it.", "Claude Opus wrote it."),
+    ("Our clawed storage bill went up.", "Our cloud storage bill went up."),
+    ("A blood clot is bad.", "A blood clot is bad."),
+    ("The Cloud Code app is open.", "The Claude Code app is open."),
+    ("Cloud is writing the tests.", "Claude is writing the tests."),
+    ("Cloud's answer was good.", "Claude's answer was good."),
+    ("I use cloud and Codex.", "I use Claude and Codex."),
+    ("Ask clawed to check.", "Ask Claude to check."),
+    ("Cloud Opus is fast.", "Claude Opus is fast."),
+    ("Save it in the cloud.", "Save it in the cloud."),
+    ("Our cloud costs went up.", "Our cloud costs went up."),
+    ("We use cloud storage.", "We use cloud storage."),
+    ("I use Google Cloud for that.", "I use Google Cloud for that."),
+    ("Google Claude is down.", "Google Cloud is down."),
+    ("Put it in the Claude.", "Put it in the cloud."),
+    ("Use Claude storage for files.", "Use cloud storage for files."),
+    ("There was a cloud in the sky.", "There was a cloud in the sky."),
+    ("A dark cloud is coming.", "A dark cloud is coming."),
+    ("Move it to cloud servers.", "Move it to cloud servers."),
+    ("The Claude API is good.", "The Claude API is good."),
+    ("The cloud is down.", "The cloud is down."),
+    ("The cat clawed the sofa.", "The cat clawed the sofa."),
+    ("Every cloud has a silver lining.", "Every cloud has a silver lining."),
+    ("I told Claude about the cloud.", "I told Claude about the cloud."),
+])
+func claudeOrCloud(_ heard: String, _ wanted: String) {
+    #expect(WordBook(words: ["Claude"]).apply(to: heard, isEverydayWord: isEveryday) == wanted)
+}
+
+@Test func cloudIsLeftAloneWithoutClaudeInTheList() {
+    #expect(WordBook().apply(to: "Ask cloud to go.", isEverydayWord: isEveryday) == "Ask cloud to go.")
+}
+
+@Test(arguments: [
+    ("I use tail scale daily.", "I use Tailscale daily."),
+    ("Is supabass up?", "Is Supabase up?"),
+    ("The vessel is here.", "The vessel is here."),
+    ("The codecs are fine.", "The codecs are fine."),
+    ("codex, please.", "Codex, please."),
+    ("Codex Code is new.", "Codex Code is new."),
+])
+func ownWords(_ heard: String, _ wanted: String) {
+    let book = WordBook(words: ["Codex", "Tailscale", "Supabase", "Vercel"])
+    #expect(book.apply(to: heard, isEverydayWord: isEveryday) == wanted)
+}
+
+@Test func findsAFixedWord() {
+    let changes = ChangeFinder.changes(
+        typed: "Please open super bass and check it.", now: "Notes. Please open Supabase and check it. More text here.")
+    #expect(changes == [Change(heard: "super bass", meant: "Supabase", previous: "open", next: "and")])
+}
+
+@Test func findsAFixAtEachEnd() {
+    #expect(ChangeFinder.changes(typed: "Zorven is coming today.", now: "Zorvan is coming today.").map(\.meant) == ["Zorvan"])
+    #expect(ChangeFinder.changes(typed: "I am meeting Zorven.", now: "I am meeting Zorvan.").map(\.meant) == ["Zorvan"])
+}
+
+@Test(arguments: [
+    ("I will go home now.", "I will go home now."),
+    ("I will go home now.", "I will go home now. And then sleep."),
+    ("I will go home now.", "I will drive home now."),
+    ("I will go home now.", "Something else is written here."),
+    ("I will go home now.", ""),
+    ("I will go home now.", "i will go home now"),
+])
+func ignoresOrdinaryEdits(_ typed: String, _ now: String) { #expect(ChangeFinder.changes(typed: typed, now: now).isEmpty) }
+
+@Test func learnsANameAtOnce() {
+    var book = WordBook()
+    #expect(book.learn(Change(heard: "Zorven", meant: "Zorvan"), isEverydayWord: isEveryday) != nil)
+    #expect(book.apply(to: "Ask Zorven.", isEverydayWord: isEveryday) == "Ask Zorvan.")
+}
+
+@Test func everydayWordNeedsThreeFixes() {
+    var book = WordBook()
+    let change = Change(heard: "vessel", meant: "Vercel", previous: "the", next: "is")
+    #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
+    #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
+    #expect(book.apply(to: "A vessel.", isEverydayWord: isEveryday) == "A vessel.")
+    #expect(book.learn(change, isEverydayWord: isEveryday) != nil)
+    #expect(book.apply(to: "A vessel.", isEverydayWord: isEveryday) == "A Vercel.")
+}
+
+@Test func leavingAWordAloneResetsTheCount() {
+    var book = WordBook()
+    let change = Change(heard: "vessel", meant: "Vercel")
+    _ = book.learn(change, isEverydayWord: isEveryday)
+    _ = book.learn(change, isEverydayWord: isEveryday)
+    book.keptAsTyped("vessel")
+    #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
+}
+
+@Test func cloudIsOnlyLearnedWithItsNeighbour() {
+    var book = WordBook(words: ["Claude"])
+    for _ in 0..<5 {
+        _ = book.learn(Change(heard: "cloud", meant: "Claude", previous: "the", next: "window"), isEverydayWord: isEveryday)
+    }
+    #expect(book.apply(to: "The cloud window. In the cloud.", isEverydayWord: isEveryday) == "The Claude window. In the cloud.")
+}
+
+@Test func removingAFixStopsIt() {
+    var book = WordBook()
+    let fix = book.learn(Change(heard: "Zorven", meant: "Zorvan"), isEverydayWord: isEveryday)!
+    book.remove(fix: fix)
+    #expect(book.apply(to: "Zorven", isEverydayWord: isEveryday) == "Zorven")
+}
+
+private func noise(_ seconds: Double, _ level: Float) -> [Float] {
+    var random = SystemRandomNumberGenerator()
+    return (0..<Int(seconds * Double(Sound.rate))).map { _ in Float.random(in: -level...level, using: &random) }
+}
+
+@Test func whispersAreRaisedAndLoudSpeechIsNot() {
+    let quiet = Sound.boostQuiet(noise(1, 0.002))
+    #expect(Sound.loudness(quiet) > 0.05)
+    #expect(quiet.allSatisfy { abs($0) <= 1 })
+    let loud = noise(1, 0.5)
+    #expect(Sound.boostQuiet(loud) == loud)
+    let nothing = [Float](repeating: 0, count: 1000)
+    #expect(Sound.boostQuiet(nothing) == nothing)
+}
+
+@Test func waitsForWhisperedLastWords() {
+    let watcher = TailWatcher(least: 1)
+    let room = noise(1, 0.0005)
+    let whisper = noise(2, 0.003)
+    let before = room + whisper
+    #expect(!watcher.isDone(samples: before + noise(0.5, 0.0005), stoppedAt: before.count))
+    #expect(!watcher.isDone(samples: before + noise(1.2, 0.003), stoppedAt: before.count))
+    #expect(watcher.isDone(samples: before + noise(0.5, 0.003) + noise(0.7, 0.0005), stoppedAt: before.count))
+    #expect(watcher.isDone(samples: before + noise(4.1, 0.003), stoppedAt: before.count))
+}
+
+@Test(arguments: [
+    ("It is five point five.", "It is 5.5."),
+    ("I need twenty-five of them.", "I need 25 of them."),
+    ("One of them is mine.", "One of them is mine."),
+    ("Two hundred and fifty pounds, please.", "£250, please."),
+    ("It was ninety five percent.", "It was 95%."),
+    ("Meet at 3.30 p.m. on Friday.", "Meet at 3:30 pm on Friday."),
+    ("Meet at 3.30pm.", "Meet at 3:30 pm."),
+    ("Meet at three: thirty p.m.", "Meet at 3:30 pm."),
+    ("It is at 3.30 p.m. Update it now.", "It is at 3:30 pm. Update it now."),
+    ("It is at 3 p.m. Friday.", "It is at 3 pm Friday."),
+    ("It costs 250 pounds.", "It costs £250."),
+    ("It costs 2,500 dollars now.", "It costs $2,500 now."),
+    ("He weighs 250 pounds.", "He weighs 250 pounds."),
+    ("I lost twenty pounds this year.", "I lost 20 pounds this year."),
+    ("About 95 percent agree.", "About 95% agree."),
+    ("Meet at five pm.", "Meet at 5 pm."),
+    ("Meet at three thirty.", "Meet at 3:30."),
+    ("In twenty twenty six we moved.", "In 2026 we moved."),
+    ("My code is four two seven nine.", "My code is 4279."),
+    ("Five, six, seven.", "5, 6, 7."),
+    ("One million people.", "1 million people."),
+    ("Two point five million people.", "2.5 million people."),
+    ("Three thousand four hundred and twelve.", "3,412."),
+    ("Fifty thousand.", "50,000."),
+    ("What is the point of this?", "What is the point of this?"),
+    ("Use version two point one.", "Use version 2.1."),
+    ("The price is 5.50 now.", "The price is 5.50 now."),
+    ("Step one is done.", "Step 1 is done."),
+    ("A hundred people came.", "A hundred people came."),
+    ("Zero point zero five.", "0.05."),
+])
+func numbers(_ said: String, _ wanted: String) {
+    #expect(WordBook().apply(to: said, isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("Inshallah, we will go.", "إن شاء الله, we will go."),
+    ("I passed, alhamdulillah.", "I passed, الحمد لله."),
+    ("Masha'Allah that is good.", "ما شاء الله that is good."),
+    ("As-salamu alaykum everyone.", "السلام عليكم everyone."),
+    ("Assalamu alaikum wa rahmatullahi wa barakatuh.", "السلام عليكم ورحمة الله وبركاته."),
+    ("Jazakallah khair for the help.", "جزاك الله خيرا for the help."),
+    ("La ilaha illallah.", "لا إله إلا الله."),
+    ("We went to the wall and sat.", "We went to the wall and sat."),
+    ("I lambdrillya, that is good.", "الحمد لله, that is good."),
+    ("It is good now alhamdulillah.", "It is good now الحمد لله."),
+    ("Alhamdulillah that is good.", "الحمد لله that is good."),
+    ("This mill yeah.", "بسم الله."),
+    ("Allah knows best.", "Allah knows best."),
+])
+func sayings(_ said: String, _ wanted: String) {
+    let everyday: Set<String> = ["we", "went", "to", "the", "wall", "and", "sat", "knows", "best", "for", "help", "that", "is", "good"]
+    #expect(WordBook().apply(to: said, isEverydayWord: { everyday.contains($0.lowercased()) }) == wanted)
+}
+
+@Test(arguments: [
+    ("Mr Ghaffour is here.", "Mr Gafoor is here."),
+    ("We made a bid for it.", "We made a bid for it."),
+    ("Ask abid to come.", "Ask Abid to come."),
+    ("My name is Abbot Gafoor.", "My name is Abid Gafoor."),
+    ("The Abbot is here.", "The Abbot is here."),
+    ("Mr. Gaffer is here.", "Mr. Gafoor is here."),
+    ("Ask the gaffer to come.", "Ask the gaffer to come."),
+])
+func names(_ heard: String, _ wanted: String) {
+    let known: Set<String> = ["mr", "is", "here", "the", "gaffer", "abbot", "my", "name", "we", "made", "a", "bid", "for", "it", "ask", "to", "come"]
+    #expect(WordBook(words: ["Abid", "Gafoor"]).apply(to: heard, isEverydayWord: { known.contains($0.lowercased()) }) == wanted)
+}
+
+@Test func findsSpeechTheModelSkipped() {
+    let speech = noise(1.5, 0.2), gap = noise(0.5, 0.001)
+    let audio = gap + speech + gap + speech + gap
+    #expect(Sound.missed(in: audio, from: 0.5, to: 4).isEmpty)
+    #expect(Sound.missed(in: audio, from: 0.5, to: 2).map(\.upperBound) == [audio.count])
+    #expect(Sound.missed(in: audio, from: 2.5, to: 4).map(\.lowerBound) == [0])
+}
+
+@Test(arguments: [
+    ("Send it to Abbott by Friday.", "Send it to Abid by Friday."),
+    ("My name is Abid Khafoo.", "My name is Abid Gafoor."),
+    ("Ask Sean to call.", "Ask Sean to call."),
+    ("Send it to Abdullah.", "Send it to Abdullah."),
+    ("Send it to Abbot.", "Send it to Abid."),
+    ("The Abbot is here.", "The Abbot is here."),
+    ("The abbot is here.", "The abbot is here."),
+])
+func ownNamesWinOverLookalikes(_ heard: String, _ wanted: String) {
+    var book = WordBook(words: ["Abid", "Abdul", "Gafoor", "Shona"])
+    book.ownNames = ["Abid", "Abdul", "Gafoor"]
+    let known: Set<String> = ["send", "it", "to", "by", "my", "name", "is", "ask", "call", "the", "abbot", "here"]
+    #expect(book.apply(to: heard, isEverydayWord: { known.contains($0.lowercased()) }) == wanted)
+}
+
+@Test(arguments: [
+    ("I need to see Abubaka tomorrow.", "I need to see Abubakar tomorrow."),
+    ("I need to see a bubakur tomorrow.", "I need to see Abubakar tomorrow."),
+    ("I need to see a baker tomorrow.", "I need to see a baker tomorrow."),
+    ("Okay, I need to meet Abu Bakaya tomorrow.", "Okay, I need to meet Abubakar tomorrow."),
+    ("I need to see Abu Baker's car.", "I need to see Abubakar's car."),
+    ("I need to see Abu Bakr tomorrow.", "I need to see Abubakar tomorrow."),
+    ("Abu Bakr as-Siddiq was the first caliph.", "Abu Bakr as-Siddiq was the first caliph."),
+    ("I need to see Abu Dhabi tomorrow.", "I need to see Abu Dhabi tomorrow."),
+])
+func longNamesWithSoftEndings(_ heard: String, _ wanted: String) {
+    let known: Set<String> = ["i", "need", "to", "see", "a", "baker", "tomorrow"]
+    #expect(WordBook(words: ["Abubakar"]).apply(to: heard, isEverydayWord: { known.contains($0.lowercased()) }) == wanted)
+}
+
+@Test func noticesWordsSkippedInTheMiddle() {
+    let speech = noise(3, 0.2)
+    let audio = noise(0.5, 0.001) + speech + noise(0.5, 0.001)
+    #expect(Sound.skipped(in: audio, words: [0.5...0.8, 2.6...3.4]) > 1.2)
+    #expect(Sound.skipped(in: audio, words: [0.5...1.5, 1.6...3.4]) < 0.1)
+    #expect(Sound.speechSeconds(in: audio) > 2.5)
+}
+
+@Test func keepsOneDayOfDictations() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "murmur-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let diary = Diary(folder: folder)
+    let now = Date()
+    let old = Diary.id(for: now.addingTimeInterval(-Diary.keepFor - 60))
+    let recent = Diary.id(for: now.addingTimeInterval(-Diary.keepFor + 60))
+    let sound: [Float] = [0, 0.0001, -0.25, 1]
+    try await diary.save(sound, heard: "abbot", wrote: "Abbot", id: old)
+    try await diary.save(sound, heard: "hello abbot", wrote: "Hello Abbot", id: recent)
+    try Data("mine".utf8).write(to: folder.appending(path: "notes.json"))
+
+    let fix = Change(heard: "Abbot", meant: "Abid")
+    try await diary.add(fixes: [fix], to: recent)
+    try await diary.add(fixes: [], to: recent)
+    try await diary.deleteOld(now: now)
+    #expect(await diary.ids() == [recent])
+    #expect(await diary.entry(recent)?.fixes == [fix])
+    #expect(try Diary.read(await diary.sound(recent)) == sound)
+    #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+
+    try await diary.deleteAll()
+    try await diary.add(fixes: [fix], to: recent)
+    #expect(await diary.ids().isEmpty)
+    #expect(FileManager.default.fileExists(atPath: folder.appending(path: "notes.json").path))
+}
+
+@Test(arguments: [
+    ("Is the shared printer using a lot of paper, can we please cut it down i.e. my long reports", "Is the shared printer using a lot of paper, can we please cut it down i.e. my long reports?"),
+    ("Okay, can you ask Abdul to call me.", "Okay, can you ask Abdul to call me?"),
+    ("It broke. Why is it slow. Fix it.", "It broke. Why is it slow? Fix it."),
+    ("Can Abdul come", "Can Abdul come?"),
+    ("Do the dishes.", "Do the dishes."),
+    ("Do your homework", "Do your homework"),
+    ("Have a look at it.", "Have a look at it."),
+    ("Should you need me, call.", "Should you need me, call."),
+    ("What I need is time.", "What I need is time."),
+    ("When you finish, tell me.", "When you finish, tell me."),
+    ("Will is here.", "Will is here."),
+    ("That is what it is.", "That is what it is."),
+    ("Is it done!", "Is it done!"),
+])
+func questionMarks(_ heard: String, _ wanted: String) {
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Abdul"]), isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("I need to see Arkhiv tomorrow.", "Arkhiv", "Arkady", "I need to see Arkady tomorrow."),
+    ("It is Ar Cady's car.", "Ar Cady's", "Arkady", "It is Arkady's car."),
+    ("An avid reader.", "avid", "Abid", "An avid reader."),
+    ("Open Claude Code now.", "Code", "Codex", "Open Claude Code now."),
+    ("Claude Opuz wrote it.", "Claude Opuz", "Claude", "Claude Opuz wrote it."),
+])
+func soundCheckOnlyChangesUnknownWords(_ text: String, _ heard: String, _ meant: String, _ wanted: String) {
+    let known: Set<String> = ["i", "need", "to", "see", "tomorrow", "it", "is", "car", "an", "avid", "reader", "open", "code", "now", "wrote"]
+    let book = WordBook(words: ["Claude", "Codex", "Arkady", "Abid"])
+    #expect(book.apply(to: text, soundsLike: [.init(heard: heard, meant: meant)], isEverydayWord: { known.contains($0) }) == wanted)
+}
+
+@Test(arguments: [
+    ("I saw Adele.", "Adele", "Adelen", "I saw Adele."),
+    ("I saw Kamal.", "Kamal", "Kabal", "I saw Kamal."),
+    ("I saw Claudia.", "Claudia", "Claude", "I saw Claudia."),
+    ("I saw Abu Bakr.", "Abu Bakr", "Abubakar", "I saw Abubakar."),
+    ("I saw Hana.", "Hana", "Hannah", "I saw Hannah."),
+    ("I saw Zorvin.", "Zorvin", "Zorvan", "I saw Zorvan."),
+])
+func otherPeopleKeepTheirNames(_ text: String, _ heard: String, _ meant: String, _ wanted: String) {
+    let book = WordBook(words: ["Adelen", "Kabal", "Claude", "Abubakar", "Hannah", "Zorvan"])
+    #expect(book.apply(to: text, soundsLike: [.init(heard: heard, meant: meant)], isEverydayWord: { ["i", "saw"].contains($0) }) == wanted)
+}
+
+@Test(arguments: [
+    ("Is it a hard edge issue that needs fixing?", "Is it a Hard Eng issue that needs fixing?"),
+    ("Create an issue in hard edge.", "Create an issue in Hard Eng."),
+    ("The table has a hard edge.", "The table has a hard edge."),
+    ("Give the box a hard edge and a soft shadow.", "Give the box a hard edge and a soft shadow."),
+    ("Is it a hard edge to cut?", "Is it a hard edge to cut?"),
+])
+func everydayWordsBecomeANameOnlyWhereANameFits(_ text: String, _ wanted: String) {
+    let book = WordBook(words: ["Hard Eng"])
+    #expect(book.apply(to: text, soundsLike: [.init(heard: "hard edge", meant: "Hard Eng")], isEverydayWord: { _ in true }) == wanted)
+}
+
+/// Mistakes that were fixed. Each stays here for good.
+@Test(arguments: [
+    ("Okay, I need to meet Abu Bakaya tomorrow.", "Okay, I need to meet Abubakar tomorrow."),
+    ("I have to visit Abu Bakr on Sunday at five P.m", "I have to visit Abubakar on Sunday at 5 pm"),
+    ("Did you open Merma today?", "Did you open Murmur today?"),
+    ("She wrote better E-bars and we've been testing them", "She wrote better evals and we've been testing them"),
+    ("E-bars are slow.", "Evals are slow."),
+    ("Why is it so loud, why is going on?", "Why is it so loud, what is going on?"),
+    ("Why is going on", "What is going on?"),
+    ("It is making noise in my kitchen.why is that? Can you stop it please?", "It is making noise in my kitchen. Why is that? Can you stop it please?"),
+    ("Open main.swift and example.com/what now", "Open main.swift and example.com/what now"),
+    ("Is it done?the build is slow.", "Is it done? The build is slow."),
+    ("Why is it going on so long?", "Why is it going on so long?"),
+    ("That is why it is going on.", "That is why it is going on."),
+    ("My name is Abbot Gafoor.", "My name is Abid Gafoor."),
+])
+func realMistakes(_ heard: String, _ wanted: String) throws {
+    let saved = #"{"words":["Murmur","evals","Abubakar","Abid","Gafoor"],"evidence":{},"fixes":[{"heard":"merma","meant":"Murmur"},{"heard":"e-bars","meant":"evals"}]}"#
+    var book = try JSONDecoder().decode(WordBook.self, from: Data(saved.utf8))
+    book.ownNames = ["Abid", "Gafoor"]
+    let unknown: Set<String> = ["merma", "bakaya", "bakr", "abu", "gafoor", "abid"]
+    #expect(Cleaner.clean(heard, book: book, isEverydayWord: { !unknown.contains($0.lowercased()) }) == wanted)
+}
+
+@Test(arguments: [
+    ("My mom is here.", "My mum is here."), ("I'll call Mom's doctor.", "I'll call Mum's doctor."),
+    ("The color of the theater is gray.", "The colour of the theatre is grey."), ("Organize the canceled orders.", "Organise the cancelled orders."),
+    ("Colors look nice.", "Colours look nice."), ("We analyzed the organization.", "We analysed the organisation."),
+    ("What size is the prize?", "What size is the prize?"), ("Resize it and seize the day.", "Resize it and seize the day."),
+    ("It was a humorous and glamorous show.", "It was a humorous and glamorous show."),
+    ("The World Trade Center and Taylor Gray.", "The World Trade Center and Taylor Gray."),
+    ("Install the license for the program.", "Install the license for the program."), ("Set color-scheme in main.color now.", "Set color-scheme in main.color now."),
+    ("Emphasize it.", "Emphasise it."), ("The horizon is wide.", "The horizon is wide."),
+])
+func writesBritishEnglish(_ heard: String, _ wanted: String) {
+    #expect(Cleaner.clean(heard, book: WordBook(words: []), isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("I also feel like sometimes it doesn't rain. maybe that's the right season.", "I also feel like sometimes it doesn't rain. Maybe that's the right season."),
+    ("It doesn't open the shop, it just shows a lot of adverts.", "It doesn't open the shop. It just shows a lot of adverts."),
+    ("I also feel like sometimes it doesn't open the shop, it just shows a lot of adverts. maybe that's the right page, I'm just a bit lost.", "I also feel like sometimes it doesn't open the shop. It just shows a lot of adverts. Maybe that's the right page. I'm just a bit lost."),
+    ("Did you record it, can I check?", "Did you record it, can I check?"),
+    ("We didn't decide on the paint colours, we just started painting.", "We didn't decide on the paint colours. We just started painting."),
+    ("Can we actually sell the old chairs, we don't need that anymore.", "Can we actually sell the old chairs? We don't need that anymore."),
+    ("If it doesn't work, it just stops.", "If it doesn't work, it just stops."),
+    ("I don't know what they do, it just stops.", "I don't know what they do, it just stops."),
+    ("Clear out the cupboard i.e. my shelf", "Clear out the cupboard i.e. my shelf"),
+    ("I use macOS. iPhone is fine.", "I use macOS. iPhone is fine."),
+    ("See Dr. smith now.", "See Dr. smith now."),
+    ("What if I am in Iceland?", "What if I am in Iceland?"),
+    ("Ameen.", "آمين."),
+    ("The shop is open from around four. Thirty p.m. onwards", "The shop is open from around 4:30 pm onwards"),
+    ("I gave it the Opus five. Six and it works.", "I gave it the Opus 5.6 and it works."),
+    ("I have five. Six are broken.", "I have 5. 6 are broken."),
+    ("Is anyone using T three code?", "Is anyone using T3 code?"),
+    ("Is anyone using t three code?", "Is anyone using T3 code?"),
+    ("From the top of the hill: can we p walk together?", "From the top of the hill: can we walk together?"),
+    ("Packing things more neatly s so we can leave earlier", "Packing things more neatly so we can leave earlier"),
+    ("Let's go with plan b today.", "Let's go with plan b today."),
+    ("Okay, I need to, uh, meet him tomorrow.", "Okay, I need to meet him tomorrow."),
+    ("Um, I think we should, uh, start again.", "I think we should start again."),
+    ("I was, ah, waiting for the, the build.", "I was waiting for the build."),
+    ("Ah, that makes sense.", "That makes sense."),
+    ("Maybe, maybe that's the right road.", "Maybe that's the right road."),
+    ("I want to I want to open the page.", "I want to open the page."),
+    ("We need, we need more time.", "We need more time."),
+    ("Services call the core, the core knows nothing.", "Services call the core, the core knows nothing."),
+    ("Emma Stone is starring in La La Land.", "Emma Stone is starring in La La Land."),
+    ("We can not go by street by street.", "We can not go by street by street."),
+    ("It goes on and on and on.", "It goes on and on and on."),
+    ("It called Hannah, Hannah.", "It called Hannah, Hannah."),
+    ("No, no, that is very, very good.", "No, no, that is very, very good."),
+    ("Can we pack everything up? So we can post it by this evening?", "Can we pack everything up, so we can post it by this evening?"),
+    ("Is it looking a lot better? From what you've done?", "Is it looking a lot better from what you've done?"),
+    ("It is done. So we should clean up.", "It is done. So we should clean up."),
+    ("إن شاء ٱلله.", "إن شاء الله."), ("جزاك الله خير.", "جزاك الله خيرا."), ("Ma شاء الله. That looks good.", "ما شاء الله. That looks good."),
+    ("استغفر الله", "أستغفر الله"),
+    ("Set the x axis and press q twice.", "Set the x axis and press q twice."),
+    ("Is y bigger than the letter p here?", "Is y bigger than the letter p here?"),
+    ("Use a different claud account.", "Use a different Claude account."),
+])
+func wholeSentences(_ heard: String, _ wanted: String) {
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { !["ameen", "claud"].contains($0.lowercased()) }) == wanted)
+}
+
+@Test func learningSticksWhenTheSameWordStaysElsewhere() throws {
+    var book = WordBook(words: [])
+    let first = ChangeFinder.changes(typed: "I like to bake bread and I love konafa.", now: "I like to bake bread and I love kunafa.")
+    #expect(first.count == 1)
+    first.forEach { _ = book.learn($0, isEverydayWord: { !$0.lowercased().hasSuffix("nafa") }) }
+    #expect(ChangeFinder.changes(typed: "I changed this from Kunafa to Kunafa.", now: "I changed this from Konafa to Kunafa.").isEmpty)
+    #expect(Cleaner.clean("I love konafa.", book: book, isEverydayWord: { !$0.lowercased().hasSuffix("nafa") }) == "I love kunafa.")
+}
+
+@Test func readsBackEverySample() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "murmur-\(UUID()).wav")
+    defer { try? FileManager.default.removeItem(at: file) }
+    for count in [1, 37_706, 160_001] {
+        let samples = (0..<count).map { Float($0 % 100) / 100 }
+        try Diary.write(samples, to: file)
+        #expect(try Diary.read(file) == samples)
+    }
+}

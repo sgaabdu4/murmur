@@ -1,0 +1,102 @@
+claude	dev	I asked Claude to fix the bug.	I asked Claude to fix the bug.
+claude	dev	Open Claude Code and run the tests.	Open Claude Code and run the tests.
+claude	dev	Claude is better at this than Codex.	Claude is better at this than Codex.
+claude	dev	Can you tell Claude to stop?	Can you tell Claude to stop?
+claude	dev	I think Claude wrote that file.	I think Claude wrote that file.
+claude	dev	Let's use Claude for the design.	Let's use Claude for the design.
+claude	dev	Claude's plan looks good to me.	Claude's plan looks good to me.
+claude	dev	I am working with Claude today.	I am working with Claude today.
+claude	dev	Why did Claude delete the folder?	Why did Claude delete the folder?
+claude	dev	Send this to Claude and wait.	Send this to Claude and wait.
+cloud	dev	Save the file in the cloud.	Save the file in the cloud.
+cloud	dev	Our cloud storage bill went up.	Our cloud storage bill went up.
+cloud	dev	There is a big cloud in the sky.	There is a big cloud in the sky.
+cloud	dev	We moved from Google Cloud last year.	We moved from Google Cloud last year.
+cloud	dev	The cloud server is down again.	The cloud server is down again.
+cloud	dev	I can see a dark cloud over the hill.	I can see a dark cloud over the hill.
+cloud	dev	Is it stored in the cloud or on my Mac?	Is it stored in the cloud or on my Mac?
+both	dev	Ask Claude to move it to the cloud.	Ask Claude to move it to the cloud.
+both	dev	Claude can deploy it to the cloud for us.	Claude can deploy it to the cloud for us.
+numbers	dev	The rating is five point five out of ten.	The rating is 5.5 out of 10.
+numbers	dev	We need twenty five chairs and three tables.	We need 25 chairs and 3 tables.
+numbers	dev	It costs two hundred and fifty pounds.	It costs £250.
+numbers	dev	About ninety five percent of people agree.	About 95% of people agree.
+numbers	dev	Set the padding to zero point seven five.	Set the padding to 0.75.
+numbers	dev	The meeting is at three thirty pm.	The meeting is at 3:30 PM.
+numbers	dev	I have one idea and two questions.	I have one idea and 2 questions.
+numbers	dev	Update it to version two point one.	Update it to version 2.1.
+numbers	dev	She ran twelve miles in ninety minutes.	She ran 12 miles in 90 minutes.
+numbers	dev	That was back in twenty nineteen.	That was back in 2019.
+numbers	dev	We sold one thousand two hundred tickets.	We sold 1,200 tickets.
+numbers	dev	It grew by three point one four percent.	It grew by 3.14%.
+numbers	dev	No one told me about the other one.	No one told me about the other one.
+names	dev	My name is Abid Gafoor.	My name is Abid Gafoor.
+names	dev	Abdul Gafoor is my name.	Abdul Gafoor is my name.
+names	dev	Please send it to Abid by Friday.	Please send it to Abid by Friday.
+names	dev	Abdul is coming to the meeting.	Abdul is coming to the meeting.
+names	dev	Hi, this is Abid from the office.	Hi, this is Abid from the office.
+names	dev	Can you ask Abdul Gafoor to call me?	Can you ask Abdul Gafoor to call me?
+names	dev	Mr Gafoor signed the letter.	Mr Gafoor signed the letter.
+nearnames	dev	We made a bid for the house.	We made a bid for the house.
+nearnames	dev	He is an avid reader.	He is an avid reader.
+nearnames	dev	The company placed a bid yesterday.	The company placed a bid yesterday.
+sayings	dev	{إن شاء الله}	إن شاء الله
+sayings	dev	{الحمد لله}	الحمد لله
+sayings	dev	{ما شاء الله}	ما شاء الله
+sayings	dev	{سبحان الله}	سبحان الله
+sayings	dev	{السلام عليكم}	السلام عليكم
+sayings	dev	{جزاك الله خيرا}	جزاك الله خيرا
+sayings	dev	{أستغفر الله}	أستغفر الله
+sayings	dev	I will finish it tomorrow {إن شاء الله}	I will finish it tomorrow إن شاء الله
+sayings	dev	{الحمد لله} everything is working now.	الحمد لله everything is working now.
+sayings	dev	{بسم الله}	بسم الله
+sayings	dev	{الله أكبر}	الله أكبر
+sayings	dev	{بارك الله فيك}	بارك الله فيك
+sayings	dev	{ما شاء الله} that looks really good.	ما شاء الله that looks really good.
+sayings	dev	We will meet on Monday {إن شاء الله}	We will meet on Monday إن شاء الله
+sayings	dev	{السلام عليكم ورحمة الله وبركاته}	السلام عليكم ورحمة الله وبركاته
+sayingsenglish	dev	Inshallah we will see you soon.	إن شاء الله we will see you soon.
+sayingsenglish	dev	Alhamdulillah the tests all pass.	الحمد لله the tests all pass.
+sayingsenglish	dev	Mashallah your son is so tall.	ما شاء الله your son is so tall.
+sayingsenglish	dev	I passed the exam, alhamdulillah.	I passed the exam, الحمد لله.
+sayingsenglish	dev	Inshallah it will be ready by Friday.	إن شاء الله it will be ready by Friday.
+sayingsenglish	dev	Subhanallah, what a view.	سبحان الله, what a view.
+fillers	dev	Um, I think we should, uh, start again.	I think we should start again.
+fillers	dev	So, um, the button does not work.	So, the button does not work.
+fillers	dev	I was, uh, waiting for the the build.	I was waiting for the build.
+fillers	dev	Er, can you hmm check the page?	Can you check the page?
+plain	dev	Please make the button a little bigger and change the color to blue.	Please make the button a little bigger and change the colour to blue.
+plain	dev	I do not know what went wrong with the last build.	I do not know what went wrong with the last build.
+plain	dev	Do you know what I mean when I say it feels slow?	Do you know what I mean when I say it feels slow?
+plain	dev	The children walked home in the rain and nobody complained.	The children walked home in the rain and nobody complained.
+claude	held	Claude keeps making the same mistake.	Claude keeps making the same mistake.
+claude	held	I pay for Claude and it is worth it.	I pay for Claude and it is worth it.
+claude	held	Did you try asking Claude first?	Did you try asking Claude first?
+claude	held	Claude Opus wrote the whole thing.	Claude Opus wrote the whole thing.
+cloud	held	The cloud is expensive these days.	The cloud is expensive these days.
+cloud	held	We need a cheaper cloud provider.	We need a cheaper cloud provider.
+cloud	held	Every cloud has a silver lining.	Every cloud has a silver lining.
+both	held	I asked Claude why our cloud costs doubled.	I asked Claude why our cloud costs doubled.
+numbers	held	It took seven point two seconds to load.	It took 7.2 seconds to load.
+numbers	held	There are three hundred and forty two users.	There are 342 users.
+numbers	held	I paid forty nine dollars for it.	I paid $49 for it.
+numbers	held	Call me at six fifteen pm.	Call me at 6:15 PM.
+numbers	held	Only one of the four tests failed.	Only one of the 4 tests failed.
+numbers	held	We are at eighty percent now.	We are at 80% now.
+names	held	Abid and Abdul are both here.	Abid and Abdul are both here.
+names	held	I spoke to Abdul Gafoor yesterday.	I spoke to Abdul Gafoor yesterday.
+names	held	The invoice is for Abid Gafoor.	The invoice is for Abid Gafoor.
+nearnames	held	She has an avid interest in art.	She has an avid interest in art.
+nearnames	held	They lost the bid by a small amount.	They lost the bid by a small amount.
+sayings	held	{لا إله إلا الله}	لا إله إلا الله
+sayings	held	{وعليكم السلام}	وعليكم السلام
+sayings	held	{سبحان الله} that is beautiful.	سبحان الله that is beautiful.
+sayings	held	The build is green {الحمد لله}	The build is green الحمد لله
+sayings	held	{إن شاء الله} we can ship it this week.	إن شاء الله we can ship it this week.
+sayingsenglish	held	Mashallah that was quick.	ما شاء الله that was quick.
+sayingsenglish	held	We are safe, alhamdulillah.	We are safe, الحمد لله.
+sayingsenglish	held	Allahu akbar, we finally won.	الله أكبر, we finally won.
+fillers	held	Uh, the page is, um, still loading.	The page is still loading.
+fillers	held	We could, um, try the the other one.	We could try the other one.
+plain	held	The kitchen window was open all night and it was freezing.	The kitchen window was open all night and it was freezing.
+plain	held	I mean it when I say this is the best one so far.	I mean it when I say this is the best one so far.

@@ -1,0 +1,237 @@
+import Foundation
+
+public struct WordBook: Codable, Equatable, Sendable {
+    public struct Fix: Codable, Equatable, Sendable, Identifiable {
+        public var heard: String
+        public var meant: String
+        public var id: String { heard }
+        public init(heard: String, meant: String) {
+            self.heard = heard
+            self.meant = meant
+        }
+    }
+
+    struct Evidence: Codable, Equatable, Sendable {
+        var meant: String
+        var times: Int
+    }
+
+    public private(set) var words: [String]
+    public private(set) var fixes: [Fix]
+    private var evidence: [String: Evidence]
+
+    /// The Mac owner's names. A dictation is far more likely to mean them than a lookalike such as Abbott.
+    public var ownNames: Set<String>?
+
+    static let fixesForEverydayWord = 3
+    private static let quietWords: Set<String> = [
+        "the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "at", "for", "is", "it", "i", "we", "you",
+        "that", "this", "was", "are", "be", "with", "as", "so", "if", "my", "your", "our",
+    ]
+
+    public init(words: [String] = []) {
+        self.words = []
+        fixes = []
+        evidence = [:]
+        words.forEach { add($0) }
+    }
+
+    public mutating func add(_ word: String) {
+        let word = word.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !lettersOnly(word).isEmpty else { return }
+        words.removeAll { $0.lowercased() == word.lowercased() }
+        words.insert(word, at: 0)
+    }
+
+    public mutating func remove(word: String) { words.removeAll { $0 == word } }
+
+    public mutating func remove(fix: Fix) {
+        fixes.removeAll { $0 == fix }
+        evidence[fix.heard] = nil
+    }
+
+    public mutating func learn(_ change: Change, isEverydayWord: (String) -> Bool) -> Fix? {
+        let heard = change.heard.lowercased()
+        let everyday = heard.split(separator: " ").allSatisfy { isEverydayWord(String($0)) }
+        guard everyday else { return save(Fix(heard: heard, meant: change.meant)) }
+
+        if !(heard == "cloud" || heard == "claude") {
+            var seen = evidence[heard] ?? Evidence(meant: change.meant, times: 0)
+            seen = seen.meant == change.meant ? seen : Evidence(meant: change.meant, times: 0)
+            seen.times += 1
+            evidence[heard] = seen
+            if seen.times >= Self.fixesForEverydayWord { return save(Fix(heard: heard, meant: change.meant)) }
+        }
+        if let next = change.next, !Self.quietWords.contains(next.lowercased()) {
+            return save(Fix(heard: heard + " " + next.lowercased(), meant: change.meant + " " + next))
+        }
+        if let previous = change.previous, !Self.quietWords.contains(previous.lowercased()) {
+            return save(Fix(heard: previous.lowercased() + " " + heard, meant: previous + " " + change.meant))
+        }
+        return nil
+    }
+
+    public mutating func keptAsTyped(_ word: String) { evidence[word.lowercased()] = nil }
+
+    private mutating func save(_ fix: Fix) -> Fix? {
+        guard !fixes.contains(fix) else { return nil }
+        fixes.removeAll { $0.heard == fix.heard || ($0.heard == fix.meant.lowercased() && $0.meant.lowercased() == fix.heard) }
+        fixes.insert(fix, at: 0)
+        return fix
+    }
+
+    public func apply(to text: String, soundsLike: [Fix] = [], isEverydayWord: (String) -> Bool) -> String {
+        var lines = Line.split(text)
+        for i in lines.indices {
+            if words.contains(where: { $0.lowercased() == "claude" }) { ClaudeOrCloud.fix(&lines[i].tokens) }
+            lines[i].tokens = swapWords(lines[i].tokens, isEverydayWord: isEverydayWord)
+            lines[i].tokens = Sayings.write(lines[i].tokens, isEverydayWord: isEverydayWord)
+            lines[i].tokens = swapSoundsLike(lines[i].tokens, soundsLike, isEverydayWord: isEverydayWord)
+            lines[i].tokens = Numbers.write(lines[i].tokens)
+            lines[i].tokens = swapFixes(lines[i].tokens)
+        }
+        return Line.join(lines)
+    }
+
+    /// Takes a name the sound check heard, but only over a word that is not in the dictionary, so real words stay.
+    private func swapSoundsLike(_ tokens: [Token], _ names: [Fix], isEverydayWord: (String) -> Bool) -> [Token] {
+        guard !names.isEmpty else { return tokens }
+        let known = Set(words.map(lettersOnly))
+        return replace(tokens, longest: 3) { span in
+            let (last, ending) = splitPossessive(span.last!.word)
+            let parts = span.dropLast().map(\.word) + [last]
+            guard !parts.contains(where: { known.contains(lettersOnly($0)) }) else { return nil }
+            let isEveryday = parts.allSatisfy { isEverydayWord($0.lowercased()) }
+            let heard = lettersOnly(parts.joined())
+            return names.first { (!isEveryday || Self.standsAsName(span, in: tokens, for: $0.meant)) && lettersOnly(splitPossessive($0.heard).base) == heard && !OtherNames.isSomeoneElse(parts.joined(separator: " "), than: $0.meant) }.map { splitPossessive($0.meant).base + ending }
+        }
+    }
+
+    /// "A hard edge" is a thing. "An issue in hard edge" and "a hard edge issue" can only be about a name.
+    private static func standsAsName(_ span: ArraySlice<Token>, in tokens: [Token], for name: String) -> Bool {
+        let parts = name.lowercased().split(separator: " ")
+        guard span.count > 1, parts.count == span.count, let first = parts.first, first == span.first!.key else { return false }
+        let next = span.last!.after.isEmpty && span.endIndex < tokens.count ? tokens[span.endIndex].key : ""
+        if ["issue", "issues", "repo", "repos", "project", "rule", "rules", "check", "checks", "update"].contains(next) { return true }
+        guard span.startIndex > 0, tokens[span.startIndex - 1].after.isEmpty else { return false }
+        return ["in", "on", "for", "to", "from", "with", "about", "using"].contains(tokens[span.startIndex - 1].key)
+    }
+
+    private func swapFixes(_ tokens: [Token]) -> [Token] {
+        let table = Dictionary(fixes.map { ($0.heard, $0.meant) }, uniquingKeysWith: { first, _ in first })
+        guard !table.isEmpty else { return tokens }
+        let longest = min(4, table.keys.map { $0.split(separator: " ").count }.max() ?? 1)
+        return replace(tokens, longest: longest) { span in
+            if let meant = table[span.map(\.key).joined(separator: " ")] { return Self.sameStart(meant, as: span, in: tokens) }
+            let (last, ending) = splitPossessive(span.last!.word)
+            guard !ending.isEmpty else { return nil }
+            return table[(span.dropLast().map(\.key) + [last.lowercased()]).joined(separator: " ")].map { Self.sameStart($0, as: span, in: tokens) + ending }
+        }
+    }
+
+    /// A word listed in small letters still takes a capital at the start of a sentence.
+    private static func sameStart(_ word: String, as span: ArraySlice<Token>, in tokens: [Token]) -> String {
+        let opens = span.startIndex == 0 || tokens[span.startIndex - 1].endsSentence
+        guard opens, span.first!.word.first?.isUppercase == true else { return word }
+        return word.prefix(1).uppercased() + word.dropFirst()
+    }
+
+    private func swapWords(_ tokens: [Token], isEverydayWord: (String) -> Bool) -> [Token] {
+        let keys = words.map { (word: $0, key: lettersOnly($0), sound: Sayings.sound($0)) }
+        guard !keys.isEmpty else { return tokens }
+        let titles: Set<String> = ["mr", "mrs", "ms", "miss", "dr", "brother", "sister"]
+        return replace(tokens, longest: 3) { span in
+            let before = span.startIndex > 0 ? tokens[span.startIndex - 1] : nil
+            let followsName = before.map { titles.contains($0.key) || keys.map(\.key).contains($0.key) } ?? false
+            let isCapital = span.first!.word.first?.isUppercase == true
+            let (last, ending) = splitPossessive(span.last!.word)
+            let heard = lettersOnly(span.dropLast().map(\.word).joined() + last)
+            let opensWithSmallWord = span.count > 1 && Self.quietWords.contains(span.first!.key)
+            if !opensWithSmallWord, let exact = keys.first(where: { $0.key == heard }) { return Self.sameStart(exact.word, as: span, in: tokens) + ending }
+            if span.count == 2, span.first!.key == "a", !isEverydayWord(last.lowercased()) {
+                let stem = Self.stem(Sayings.sound(heard))
+                return stem.count < 5 ? nil : keys.first { Self.stem($0.sound) == stem }.map { $0.word + ending }
+            }
+            let areCapitals = span.allSatisfy { $0.word.first?.isUppercase == true }
+            if span.count == 2, areCapitals, !(isEverydayWord(span.first!.key) && isEverydayWord(last.lowercased())) {
+                let next = span.endIndex < tokens.count ? tokens[span.endIndex].key : ""
+                if next.hasPrefix("al-") || next.hasPrefix("as-") || ["al", "as", "siddiq", "siddique"].contains(next) { return nil }
+                let root = Self.root(Sayings.sound(heard))
+                return root.count < 5 ? nil : keys.first { Self.root($0.sound) == root }.map { $0.word + ending }
+            }
+            guard span.count == 1, heard.count >= 4 else { return nil }
+            let sound = Sayings.sound(heard)
+            let after = span.endIndex < tokens.count && span.last!.after.isEmpty ? Sayings.sound(tokens[span.endIndex].word) : nil
+            if isCapital, let after, after.count >= 4, keys.contains(where: { likeness($0.sound, after) >= 0.8 }) {
+                let shape = consonants(sound)
+                if shape.count >= 2, let name = keys.first(where: { consonants($0.sound) == shape && $0.sound.first == sound.first }) {
+                    return name.word + ending
+                }
+            }
+            let isNameHere = before.map { !$0.endsSentence && !["the", "a", "an"].contains($0.key) } ?? false
+            if isCapital, isNameHere || !isEverydayWord(last.lowercased()) {
+                let shape = consonants(sound)
+                let own = keys.filter { ownNames?.contains($0.word) ?? false && !OtherNames.isSomeoneElse(last, than: $0.word) }
+                if shape.count >= 2, let name = own.first(where: { consonants($0.sound) == shape && $0.sound.first == sound.first }) {
+                    return name.word + ending
+                }
+                if let before, own.contains(where: { $0.key == before.key }),
+                    let name = own.first(where: { $0.key != before.key && likeness($0.sound, sound) >= 0.6 })
+                {
+                    return name.word + ending
+                }
+            }
+            if isEverydayWord(last.lowercased()) {
+                guard followsName, isCapital, sound.count >= 5 else { return nil }
+                return keys.first { $0.sound.count == sound.count && likeness($0.sound, sound) >= 0.8 }.map { $0.word + ending }
+            }
+            let keys = keys.filter { !OtherNames.isSomeoneElse(last, than: $0.word) }
+            let stem = Self.stem(sound)
+            if stem.count >= 6, let name = keys.first(where: { likeness(Self.stem($0.sound), stem) >= 0.83 }) { return name.word + ending }
+            return keys.map { ($0.word, heard.count >= 5 ? max(likeness($0.key, heard), likeness($0.sound, sound)) : likeness($0.sound, sound)) }
+                .filter { $0.1 >= 0.8 }.max { $0.1 < $1.1 }.map { $0.0 + ending }
+        }
+    }
+
+    /// Drops a soft ending, which British speech and Parakeet both blur: Abubakar, Abubaka.
+    private static func stem(_ sound: String) -> String {
+        var s = Substring(sound)
+        if s.last == "r" { s = s.dropLast() }
+        if let last = s.last, "aiu".contains(last) { s = s.dropLast() }
+        return String(s)
+    }
+
+    /// Drops every soft sound at the end: Abu Bakaya, Abu Bakr, Abubakar.
+    private static func root(_ sound: String) -> String {
+        let isSoft: (Character) -> Bool = { "aiu".contains($0) }
+        var s = Substring(sound)
+        if s.last == "r" { s = s.dropLast() }
+        while let last = s.last, isSoft(last) { s = s.dropLast() }
+        return String(s)
+    }
+
+    private func consonants(_ sound: String) -> String {
+        sound.filter { !"aiu".contains($0) }.replacingOccurrences(of: "t", with: "d")
+    }
+
+    private func replace(_ tokens: [Token], longest: Int, with lookup: (ArraySlice<Token>) -> String?) -> [Token] {
+        var result: [Token] = []
+        var i = 0
+        outer: while i < tokens.count {
+            for n in stride(from: min(longest, tokens.count - i), through: 1, by: -1) {
+                let span = tokens[i..<(i + n)]
+                guard !span.contains(where: { $0.word.isEmpty }), span.dropLast().allSatisfy({ $0.after.isEmpty }),
+                    span.dropFirst().allSatisfy({ $0.before.isEmpty })
+                else { continue }
+                if let word = lookup(span) {
+                    result.append(Token(before: span.first!.before, word: word, after: span.last!.after))
+                    i += n
+                    continue outer
+                }
+            }
+            result.append(tokens[i])
+            i += 1
+        }
+        return result
+    }
+}

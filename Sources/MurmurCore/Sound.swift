@@ -1,0 +1,89 @@
+import Foundation
+
+public enum Sound {
+    public static let rate = 16_000
+    static let frame = 480
+    static let target: Float = 0.1
+    static let mostGain: Float = 60
+
+    public static func loudness(_ samples: some Collection<Float>) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        return (samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot()
+    }
+
+    static func frames(_ samples: [Float]) -> [Float] {
+        stride(from: 0, to: samples.count, by: frame).map { loudness(samples[$0..<min($0 + frame, samples.count)]) }
+    }
+
+    static func speechLine(_ samples: [Float]) -> Float? {
+        let levels = frames(samples).sorted()
+        guard levels.count > 10 else { return nil }
+        let floor = levels[levels.count / 10]
+        let loud = levels[Int(Double(levels.count - 1) * 0.95)]
+        guard loud > floor * 1.6 else { return nil }
+        return max(floor * 1.5, floor + (loud - floor) * 0.12)
+    }
+
+    /// Start of speech the model wrote nothing for, before its first word or after its last.
+    public static func missed(in samples: [Float], from first: Double, to last: Double) -> [Range<Int>] {
+        guard let line = speechLine(samples) else { return [] }
+        let start = Int(first * Double(rate)), end = Int(last * Double(rate))
+        return [0..<max(0, start - rate / 5), min(samples.count, end + rate / 5)..<samples.count].filter { part in
+            let voiced = frames(Array(samples[part])).filter { $0 > line * 1.5 }.count
+            return voiced * frame > rate * 2 / 5
+        }
+    }
+
+    /// Seconds of speech in the sound, by loudness alone.
+    public static func speechSeconds(in samples: [Float]) -> Double {
+        guard let line = speechLine(samples) else { return 0 }
+        return Double(frames(samples).filter { $0 > line * 1.5 }.count * frame) / Double(rate)
+    }
+
+    /// Longest stretch of speech between two written words that has no words of its own.
+    public static func skipped(in samples: [Float], words: [ClosedRange<Double>]) -> Double {
+        guard let line = speechLine(samples) else { return 0 }
+        return zip(words, words.dropFirst()).map { a, b in
+            let from = max(0, Int((a.upperBound + 0.1) * Double(rate))), to = min(samples.count, Int((b.lowerBound - 0.1) * Double(rate)))
+            guard to > from else { return 0 }
+            return Double(frames(Array(samples[from..<to])).filter { $0 > line * 1.5 }.count * frame) / Double(rate)
+        }.max() ?? 0
+    }
+
+    public static func agree(_ first: String, _ second: String) -> Bool {
+        !lettersOnly(first).isEmpty && likeness(Sayings.sound(first), Sayings.sound(second)) >= 0.7
+    }
+
+    public static func boostQuiet(_ samples: [Float]) -> [Float] {
+        let levels = frames(samples).sorted()
+        guard let speech = levels.isEmpty ? nil : levels[Int(Double(levels.count - 1) * 0.95)], speech > 0.00002 else {
+            return samples
+        }
+        let gain = min(target / speech, mostGain)
+        guard gain > 1 else { return samples }
+        return samples.map { x in
+            let y = x * gain
+            return abs(y) <= 0.8 ? y : (y < 0 ? -1 : 1) * (0.8 + 0.2 * tanh((abs(y) - 0.8) / 0.2))
+        }
+    }
+}
+
+public struct TailWatcher: Sendable {
+    public var least: Double
+    public var most: Double
+    static let quietNeeded = 0.45
+
+    public init(least: Double) {
+        self.least = least
+        most = least + 3
+    }
+
+    public func isDone(samples: [Float], stoppedAt: Int) -> Bool {
+        let since = Double(samples.count - stoppedAt) / Double(Sound.rate)
+        if since < least { return false }
+        if since >= most { return true }
+        let recent = Array(samples.suffix(Int(Self.quietNeeded * Double(Sound.rate))))
+        guard let line = Sound.speechLine(Array(samples.suffix(Sound.rate * 20))) else { return true }
+        return Sound.frames(recent).filter { $0 > line }.count < 3
+    }
+}

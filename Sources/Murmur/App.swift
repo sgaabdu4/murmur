@@ -1,0 +1,263 @@
+import AppKit
+import AVFoundation
+import MurmurCore
+import MurmurSpeech
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let store = Store()
+    private let pill = PillModel()
+    private static let ears = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
+    private let transcriber = Transcriber(ears: ears)
+    private let watcher = TalkKeyWatcher()
+    private lazy var panel = PillPanel(model: pill)
+    private var waitingToShow: WordBook.Fix?
+    private lazy var learner = Learner(store: store)
+    private lazy var recorder = Recorder { [pill] level in Task { @MainActor in pill.heard(level) } }
+    private var menuBarItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private var voiceTestWindow: NSWindow?
+
+    private enum Phase { case idle, recording, finishing }
+    private var phase = Phase.idle
+    private var starting: Task<Bool, Never>?
+    private var startedByThisPress = false
+    private var hideLater: Task<Void, Never>?
+    private var last: (samples: [Float], heard: String, wrote: String)?
+    private static let holdToTalk: TimeInterval = 0.6
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        addMenuBarItem()
+        pill.openSettings = { [weak self] in self?.openSettings() }
+        pill.undo = { [weak self] fix in
+            self?.store.change { $0.remove(fix: fix) }
+            self?.hide()
+        }
+        learner.learned = { [weak self] fix in self?.showLearned(fix) }
+        watcher.key = { [store] in store.key }
+        watcher.pressed = { [weak self] in self?.keyPressed() }
+        watcher.released = { [weak self] held in self?.keyReleased(held: held) }
+        watcher.usedAsShortcut = { [weak self] in self?.cancelIfJustStarted() }
+        Task { await prepare() }
+        Task { [store] in
+            while !Task.isCancelled {
+                try? await store.diary.deleteOld()
+                try? await Task.sleep(for: .seconds(600))
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openSettings()
+        return false
+    }
+
+    private func prepare() async {
+        if !Self.ears.isDownloaded { openSettings() }
+        await loadSpeech()
+        _ = await AVCaptureDevice.requestAccess(for: .audio)
+        if !AXIsProcessTrusted() {
+            AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            while !AXIsProcessTrusted() { try? await Task.sleep(for: .seconds(1)) }
+        }
+        watcher.start()
+        recorder.prepare(microphone: store.microphone)
+    }
+
+    private func loadSpeech() async {
+        let needsDownload = !Self.ears.isDownloaded
+        if needsDownload { store.download = 0 }
+        do {
+            try await transcriber.load(words: store.book.words) { part in
+                guard needsDownload else { return }
+                Task { @MainActor [store = self.store] in store.download = part }
+            }
+        } catch {
+            store.problem = "The speech model could not be loaded: \(error.localizedDescription)"
+        }
+        store.download = nil
+    }
+
+    private func keyPressed() {
+        switch phase {
+        case .idle:
+            startedByThisPress = true
+            begin()
+        case .recording:
+            startedByThisPress = false
+            Task { await finish() }
+        case .finishing:
+            startedByThisPress = false
+        }
+    }
+
+    private func keyReleased(held: TimeInterval) {
+        if startedByThisPress, held >= Self.holdToTalk { Task { await finish() } }
+    }
+
+    private func cancelIfJustStarted() {
+        guard startedByThisPress, phase == .recording else { return }
+        phase = .finishing
+        hide()
+        Task {
+            _ = await starting?.value
+            _ = await recorder.stop()
+            phase = .idle
+        }
+    }
+
+    private func begin() {
+        phase = .recording
+        hideLater?.cancel()
+        pill.reset()
+        pill.state = .listening
+        panel.show()
+        Task { try? await transcriber.load(words: store.book.words) }
+        starting = Task {
+            do {
+                try await recorder.start(microphone: store.microphone)
+                return true
+            } catch {
+                return false
+            }
+        }
+        Task {
+            guard await starting?.value == false else { return }
+            phase = .idle
+            showBriefly(.message("No microphone. Check Privacy settings."), for: 4)
+        }
+    }
+
+    private func finish() async {
+        guard phase == .recording else { return }
+        phase = .finishing
+        defer { phase = .idle }
+        guard await starting?.value == true else { return }
+        pill.state = .finishing
+        let tail = TailWatcher(least: store.tail)
+        let stoppedAt = await recorder.soFar().count
+        let limit = Date().addingTimeInterval(tail.most + 1)
+        while !tail.isDone(samples: await recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        let samples = await recorder.stop()
+        recorder.prepare(microphone: store.microphone)
+        pill.state = .working
+        do {
+            let heard = try await transcriber.transcribe(samples, words: store.book.words)
+            let text = Cleaner.clean(heard.text, book: store.book, soundsLike: heard.soundsLike, isEverydayWord: Store.isEveryday)
+            last = (samples, heard.text, text)
+            let clip = keep(samples, heard: heard.text, wrote: text)
+            guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
+            write(text, clip: clip)
+        } catch {
+            _ = keep(samples, heard: "", wrote: "")
+            showBriefly(.message("That didn't work. Please try again."), for: 4)
+        }
+    }
+
+    private func keep(_ samples: [Float], heard: String, wrote: String) -> Int? {
+        guard store.keepsDay, !FocusedField.isPassword else { return nil }
+        let id = Diary.id(for: Date())
+        Task { [store] in try? await store.diary.save(samples, heard: heard, wrote: wrote, id: id) }
+        return id
+    }
+
+    private func write(_ text: String, clip: Int?) {
+        let before = FocusedField.focused()?.characterBeforeCursor
+        let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
+        if Paster.paste(needsSpace ? " " + text : text) {
+            hide()
+            learner.watch(text, clip: clip)
+            if let fix = waitingToShow { waitingToShow = nil; showBriefly(.learned(fix), for: 5) }
+        } else {
+            showBriefly(.message("Copied. Press Command V to paste."), for: 4)
+        }
+    }
+
+    private func showLearned(_ fix: WordBook.Fix) {
+        guard phase == .idle else { return waitingToShow = fix }
+        waitingToShow = nil
+        showBriefly(.learned(fix), for: 5)
+    }
+
+    private func showBriefly(_ state: PillModel.State, for seconds: Double) {
+        guard phase != .recording else { return }
+        hideLater?.cancel()
+        pill.state = state
+        panel.show()
+        hideLater = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { hide() }
+        }
+    }
+
+    private func hide() {
+        hideLater?.cancel()
+        pill.state = .hidden
+        hideLater = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { panel.orderOut(nil) }
+        }
+    }
+
+    private func addMenuBarItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Murmur")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Words and settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Save last dictation as a mistake", action: #selector(saveMistake), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Record test sentences…", action: #selector(openVoiceTest), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Murmur", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.menu = menu
+        menuBarItem = item
+    }
+
+    @objc private func saveMistake() {
+        guard let last else { return showBriefly(.message("Nothing to save yet"), for: 2) }
+        let name = Date().formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)", timeZone: .current, calendar: .current))
+        let file = Store.folder.appending(path: "mistakes/\(name).wav")
+        do {
+            try Diary.write(last.samples, to: file)
+            try "heard: \(last.heard)\nwrote: \(last.wrote)\n".write(to: file.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            showBriefly(.message("Saved. Only on this Mac."), for: 2)
+        } catch {
+            showBriefly(.message("That could not be saved"), for: 3)
+        }
+    }
+
+    @objc private func openSettings() {
+        settingsWindow = settingsWindow ?? makeWindow(title: "Murmur", view: SettingsView(store: store))
+        present(settingsWindow!)
+    }
+
+    @objc private func openVoiceTest() {
+        voiceTestWindow = voiceTestWindow ?? makeWindow(title: "Test sentences", view: VoiceTestView(store: store))
+        present(voiceTestWindow!)
+    }
+
+    private func makeWindow(title: String, view: some View) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = title
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+
+    private func present(_ window: NSWindow) {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+}
+
+@main
+enum Main {
+    static func main() {
+        let delegate = AppDelegate()
+        NSApplication.shared.delegate = delegate
+        NSApplication.shared.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { NSApplication.shared.run() }
+    }
+}

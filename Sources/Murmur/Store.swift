@@ -1,0 +1,119 @@
+import AppKit
+import AVFoundation
+import MurmurCore
+import Observation
+import ServiceManagement
+
+enum TalkKey: String, CaseIterable, Identifiable {
+    case rightOption, rightCommand, rightControl
+
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .rightOption: "Right Option"
+        case .rightCommand: "Right Command"
+        case .rightControl: "Right Control"
+        }
+    }
+    var code: UInt16 {
+        switch self {
+        case .rightOption: 61
+        case .rightCommand: 54
+        case .rightControl: 62
+        }
+    }
+    var mask: UInt {
+        switch self {
+        case .rightOption: 0x40
+        case .rightCommand: 0x10
+        case .rightControl: 0x2000
+        }
+    }
+}
+
+@Observable
+final class Store {
+    private(set) var book: WordBook
+    var key: TalkKey { didSet { UserDefaults.standard.set(key.rawValue, forKey: "key") } }
+    var microphone: String { didSet { UserDefaults.standard.set(microphone, forKey: "microphone") } }
+    var tail: Double { didSet { UserDefaults.standard.set(tail, forKey: "tail") } }
+    var keepsDay: Bool {
+        didSet {
+            UserDefaults.standard.set(keepsDay, forKey: "keepsDay")
+            if !keepsDay { Task { try? await diary.deleteAll() } }
+        }
+    }
+    let diary = Diary(folder: Store.folder.appending(path: "last-day"))
+    var opensAtLogin: Bool {
+        didSet {
+            guard opensAtLogin != oldValue else { return }
+            try? opensAtLogin ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
+        }
+    }
+    var download: Double?
+    var problem: String?
+
+    static let folder = URL.applicationSupportDirectory.appending(path: "Murmur")
+    private static let file = folder.appending(path: "words.json")
+
+    init() {
+        let defaults = UserDefaults.standard
+        key = defaults.string(forKey: "key").flatMap(TalkKey.init) ?? .rightOption
+        microphone = defaults.string(forKey: "microphone") ?? ""
+        tail = defaults.object(forKey: "tail") as? Double ?? 1
+        keepsDay = defaults.object(forKey: "keepsDay") as? Bool ?? true
+        if !defaults.bool(forKey: "openedBefore") {
+            try? SMAppService.mainApp.register()
+            defaults.set(true, forKey: "openedBefore")
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
+        if let data = try? Data(contentsOf: Self.file) {
+            if let saved = try? JSONDecoder().decode(WordBook.self, from: data) {
+                book = saved
+            } else {
+                try? data.write(to: Self.folder.appending(path: "words-unreadable.json"))
+                book = WordBook(words: Self.firstWords())
+                problem = "Your word list could not be read. A copy was kept as words-unreadable.json."
+            }
+        } else {
+            book = WordBook(words: Self.firstWords())
+            save()
+        }
+        book.ownNames = Set(Self.names)
+    }
+
+    private static let names = NSFullUserName().split(separator: " ").map(String.init)
+
+    func change(_ edit: (inout WordBook) -> Void) {
+        edit(&book)
+        save()
+    }
+
+    private func save() {
+        do {
+            try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            try JSONEncoder().encode(book).write(to: Self.file, options: .atomic)
+        } catch {
+            problem = "Your word list could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    private static func firstWords() -> [String] {
+        let handy = URL.applicationSupportDirectory.appending(path: "com.pais.handy/settings_store.json")
+        var words: [String] = []
+        if let data = try? Data(contentsOf: handy), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            words = ((json["settings"] as? [String: Any]) ?? json)["custom_words"] as? [String] ?? []
+        }
+        return (["Codex", "Claude"] + names + words).map { $0 == $0.lowercased() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+    }
+
+    static func isEveryday(_ word: String) -> Bool {
+        NSSpellChecker.shared.checkSpelling(
+            of: word, startingAt: 0, language: "en_GB", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
+        ).location == NSNotFound
+    }
+
+    static var microphones: [AVCaptureDevice] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+    }
+}
