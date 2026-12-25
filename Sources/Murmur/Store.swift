@@ -84,7 +84,7 @@ final class Store {
         book.ownNames = Set(Self.names)
     }
 
-    private static let names = NSFullUserName().split(separator: " ").map(String.init)
+    private static let names = WordBook.names(in: NSFullUserName())
 
     func change(_ edit: (inout WordBook) -> Void) {
         edit(&book)

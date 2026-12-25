@@ -116,7 +116,8 @@ void fill(const MwSettings &s) {
     std::wstring problem = wide(s.problem);
     hasNotice = isDownloading || !problem.empty();
     hasUpdates = s.has_updates;
-    std::wstring said = isDownloading ? L"Downloading the speech model. About 420 MB, only once." : problem;
+    std::wstring said = isDownloading
+        ? L"Downloading the speech model, only once. " + std::to_wstring((int)(s.download * 421)) + L" of 421 MB." : problem;
     wchar_t old[512];
     GetWindowTextW(at(notice), old, 512);
     if (said != old) SetWindowTextW(at(notice), said.c_str());

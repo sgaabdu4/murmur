@@ -23,8 +23,8 @@ final class Store {
         let saved = try? Data(contentsOf: Folder.url("settings.json"))
         choices = saved.flatMap { try? JSONDecoder().decode(Choices.self, from: $0) } ?? Choices()
         let isFirstTime = saved == nil
-        let names = (taken(mw_user_name()) ?? "").split(separator: " ").map(String.init)
-        let first = WordBook(words: ["Codex", "Claude"] + names.map { $0 == $0.lowercased() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 })
+        let names = WordBook.names(in: taken(mw_user_name()) ?? "")
+        let first = WordBook(words: ["Codex", "Claude"] + names)
         book = first
         if let data = try? Data(contentsOf: Folder.url("words.json")) {
             if let read = try? JSONDecoder().decode(WordBook.self, from: data) {

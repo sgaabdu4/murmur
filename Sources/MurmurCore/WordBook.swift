@@ -36,6 +36,18 @@ public struct WordBook: Codable, Equatable, Sendable {
         words.forEach { add($0) }
     }
 
+    /// Account names are often typed all in capitals or start with initials, and "R.M" is not a word anyone dictates.
+    public static func names(in account: String) -> [String] {
+        account.split(whereSeparator: \.isWhitespace).map(String.init).filter { lettersOnly($0).count > 2 }.map { name in
+            guard name == name.uppercased() || name == name.lowercased() else { return name }
+            var opens = true
+            return name.lowercased().reduce(into: "") { out, letter in
+                out += opens ? letter.uppercased() : String(letter)
+                opens = !letter.isLetter
+            }
+        }
+    }
+
     public mutating func add(_ word: String) {
         let word = word.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !lettersOnly(word).isEmpty else { return }

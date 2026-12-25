@@ -250,6 +250,16 @@ func names(_ heard: String, _ wanted: String) {
 }
 
 @Test(arguments: [
+    ("Q.Z HARLOW", ["Harlow"]),
+    ("mary-ann o'neil", ["Mary-Ann", "O'Neil"]),
+    ("Jan van McKay", ["Jan", "Van", "McKay"]),
+    ("", []),
+])
+func accountNamesBecomeWords(_ account: String, _ wanted: [String]) {
+    #expect(WordBook.names(in: account) == wanted)
+}
+
+@Test(arguments: [
     ("Send it to Abbott by Friday.", "Send it to Abid by Friday."),
     ("My name is Abid Khafoo.", "My name is Abid Gafoor."),
     ("Ask Sean to call.", "Ask Sean to call."),
