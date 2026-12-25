@@ -15,6 +15,8 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool CloseClipboard();
 }
 "@
 function Check($name, $ok, $detail = "") {
@@ -102,7 +104,11 @@ $murmur.Refresh()
 Check "It survives the key press" (-not $murmur.HasExited) ("stopped with {0}" -f $murmur.ExitCode)
 Press-Talk
 $from = Get-Date
+Start-Sleep -Milliseconds 250
+Picture "1-writing"
 Check "It types what was said" (Wait-For 30 { (Box) -match "Thursday" }) ("'{0}' after {1:n1} seconds" -f (Box), ((Get-Date) - $from).TotalSeconds)
+Start-Sleep -Milliseconds 450
+Picture "2-done"
 Start-Sleep 1
 Picture "2-typed"
 $murmur.Refresh(); $full = $murmur.WorkingSet64
@@ -152,6 +158,15 @@ Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
 Wait-For 30 { (Tab).Length -gt $long + 10 } | Out-Null
 Check "The spacing is right in a web page" ((Tab) -cmatch "\. Please") (Tab)
 Picture "5-web-page"
+
+Start-Sleep 3
+$notes = @(Get-ChildItem "$data\last-day\*.json").Count
+[Hands]::OpenClipboard([IntPtr]::Zero) | Out-Null
+Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
+Wait-For 30 { @(Get-ChildItem "$data\last-day\*.json").Count -gt $notes } | Out-Null
+Start-Sleep -Milliseconds 1500
+Picture "6-not-pasted"
+[Hands]::CloseClipboard() | Out-Null
 Get-Process msedge -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
 
 Start-Process $exe

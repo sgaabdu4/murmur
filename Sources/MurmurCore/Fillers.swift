@@ -76,14 +76,17 @@ public enum Fillers {
         }
     }
 
-    private static let people: Set<String> = ["i", "we", "you", "it", "they", "he", "she"]
+    private static let people: Set<String> = [
+        "i", "we", "you", "it", "they", "he", "she", "it's", "i'm", "we're", "you're", "they're", "he's", "she's", "that's", "there's",
+        "i've", "we've", "you've", "they've", "i'll", "we'll", "you'll", "it'll", "they'll", "i'd", "we'd",
+    ]
 
     private static func dropRepeatedPhrases(_ tokens: [Token]) -> [Token] {
         remove(from: tokens) { tokens, i in
             guard people.contains(tokens[i].key) else { return 0 }
             for n in [3, 2] where i + 2 * n <= tokens.count {
                 let first = tokens[i..<(i + n)], second = tokens[(i + n)..<(i + 2 * n)]
-                guard first.map(\.key) == second.map(\.key), first.dropLast().allSatisfy({ $0.after.isEmpty }), ["", ","].contains(tokens[i + n - 1].after),
+                guard first.map(\.key) == second.map(\.key), first.dropLast().allSatisfy({ $0.after.isEmpty }), ["", ",", "."].contains(tokens[i + n - 1].after),
                     Set(first.map(\.key)).count == n, second.dropLast().allSatisfy({ $0.after.isEmpty }), !first.contains(where: { $0.word.contains(where: \.isNumber) })
                 else { continue }
                 return n

@@ -4,42 +4,40 @@ import MurmurCore
 final class Learner {
     var learned: (WordBook.Fix) -> Void = { _ in }
     private let store: Store
-    private var watch: Task<Void, Never>?
-    private static let settledAfter = 2
-    private static let watchFor = 90
+    private var watches: [Task<Void, Never>] = []
+    private static let watchFor = 300 * EditWatch.looksPerSecond
+    private static let mostAtOnce = 4
 
     init(store: Store) { self.store = store }
 
     func watch(_ typed: String, clip: Int?) {
-        watch?.cancel()
-        watch = Task { [weak self] in
+        if watches.count >= Self.mostAtOnce { watches.removeFirst().cancel() }
+        watches.append(Task { [weak self] in
             guard let field = await Self.field(holding: typed) else { return }
-            var last = typed
-            var same = 0
+            var edit = EditWatch(typed: typed)
             var counted: Set<String> = []
-            for _ in 0..<Self.watchFor {
-                try? await Task.sleep(for: .seconds(1))
+            looking: for _ in 0..<Self.watchFor {
+                try? await Task.sleep(for: .milliseconds(1000 / EditWatch.looksPerSecond))
                 guard let self, !Task.isCancelled else { break }
-                guard let now = field.text, !now.isEmpty else { break }
-                same = now == last ? same + 1 : 0
-                last = now
-                if same == Self.settledAfter { self.compare(typed, last, &counted, clip) }
+                switch edit.saw(field.text) {
+                case .wait: continue
+                case .compare(let now): self.compare(typed, now, &counted, clip)
+                case .finish: break looking
+                }
             }
-            self?.finish(typed, last, &counted, clip)
-        }
+            self?.finish(typed, edit.ending, &counted, clip)
+        })
     }
 
     /// Some apps only let their text be read a moment after the first ask, so keep trying for a few seconds.
     private static func field(holding typed: String) async -> FocusedField? {
-        for _ in 0..<8 {
-            try? await Task.sleep(for: .milliseconds(500))
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return nil }
-            if let field = FocusedField.focused(), let text = field.text, squeezed(text).contains(squeezed(typed)) { return field }
+            if let field = FocusedField.focused(), let text = field.text, ChangeFinder.holds(typed, in: text) { return field }
         }
         return nil
     }
-
-    private static func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     private func compare(_ typed: String, _ now: String, _ counted: inout Set<String>, _ clip: Int?) {
         let changes = ChangeFinder.changes(typed: typed, now: now)

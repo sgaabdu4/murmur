@@ -26,6 +26,9 @@ private func isEveryday(_ word: String) -> Bool { everyday.contains(word.lowerca
     ("Hmm, uh, okay then.", "Okay then."),
     ("Views call services, services call the core.", "Views call services, services call the core."),
     ("I, I think so.", "I think so."),
+    ("It's not. It's not. I'm editing a word.", "It's not. I'm editing a word."),
+    ("It said it's not, it's not.", "It said it's not."),
+    ("It's not. It's never been.", "It's not. It's never been."),
     ("I basically kind of agree.", "I basically kind of agree."),
 ])
 func fillers(_ said: String, _ wanted: String) { #expect(Fillers.clean(said) == wanted) }
@@ -111,10 +114,9 @@ func ignoresOrdinaryEdits(_ typed: String, _ now: String) { #expect(ChangeFinder
     #expect(book.apply(to: "Ask Zorven.", isEverydayWord: isEveryday) == "Ask Zorvan.")
 }
 
-@Test func everydayWordNeedsThreeFixes() {
+@Test func everydayWordNeedsTwoFixes() {
     var book = WordBook()
     let change = Change(heard: "vessel", meant: "Vercel", previous: "the", next: "is")
-    #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
     #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
     #expect(book.apply(to: "A vessel.", isEverydayWord: isEveryday) == "A vessel.")
     #expect(book.learn(change, isEverydayWord: isEveryday) != nil)
@@ -124,7 +126,6 @@ func ignoresOrdinaryEdits(_ typed: String, _ now: String) { #expect(ChangeFinder
 @Test func leavingAWordAloneResetsTheCount() {
     var book = WordBook()
     let change = Change(heard: "vessel", meant: "Vercel")
-    _ = book.learn(change, isEverydayWord: isEveryday)
     _ = book.learn(change, isEverydayWord: isEveryday)
     book.keptAsTyped("vessel")
     #expect(book.learn(change, isEverydayWord: isEveryday) == nil)
@@ -477,6 +478,30 @@ func wholeSentences(_ heard: String, _ wanted: String) {
     first.forEach { _ = book.learn($0, isEverydayWord: { !$0.lowercased().hasSuffix("nafa") }) }
     #expect(ChangeFinder.changes(typed: "I changed this from Kunafa to Kunafa.", now: "I changed this from Konafa to Kunafa.").isEmpty)
     #expect(Cleaner.clean("I love konafa.", book: book, isEverydayWord: { !$0.lowercased().hasSuffix("nafa") }) == "I love kunafa.")
+}
+
+private func ends(_ typed: String, _ looks: [String?]) -> [Change] {
+    var edit = EditWatch(typed: typed)
+    for look in looks { if case .finish = edit.saw(look) { break } }
+    return ChangeFinder.changes(typed: typed, now: edit.ending)
+}
+
+@Test(arguments: [nil, "", "Write a message…", "Reply to Claude, or type / for commands"])
+func learnsAnEditThatIsSentStraightAway(_ afterSending: String?) {
+    let typed = "For widlers it would be different, wouldn't it?", fixed = "For windows it would be different, wouldn't it?"
+    let looks = [typed, typed, "For wi it would be different, wouldn't it?", fixed, fixed] + [String?](repeating: afterSending, count: 6)
+    #expect(ends(typed, looks) == [Change(heard: "widlers", meant: "windows", previous: "For", next: "it")])
+}
+
+@Test func deletingTheWholeTextTeachesNothing() {
+    let typed = "I think this is different."
+    let looks = stride(from: typed.count, through: 0, by: -1).map { String(typed.prefix($0)) } + [String](repeating: "", count: 6)
+    #expect(ends(typed, looks).isEmpty)
+}
+
+@Test func anEditIsFoundAmongOlderText() {
+    #expect(ChangeFinder.holds("Ask Zorven about it today.", in: "Hello there. Ask Zorvan about it today. Thanks."))
+    #expect(!ChangeFinder.holds("Ask Zorven about it today.", in: "Write a message…"))
 }
 
 @Test func readsBackEverySample() throws {

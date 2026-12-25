@@ -1,32 +1,93 @@
 import AppKit
 import Carbon.HIToolbox
+import Synchronization
 
 enum Paster {
-    static func paste(_ text: String) -> Bool {
+    /// False means nobody took the text, so it is left on the clipboard.
+    static func paste(_ text: String) async -> Bool {
         let board = NSPasteboard.general
         let saved = (board.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
             for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
             return copy
         }
+        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return leave(text, on: board) }
+        await modifiersReleased()
+        let offer = Offer(text)
+        let item = NSPasteboardItem()
+        item.setDataProvider(offer, forTypes: [.string])
+        item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         board.clearContents()
-        board.setString(text, forType: .string)
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return false }
-        board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        board.writeObjects([item])
         let mine = board.changeCount
 
-        let source = CGEventSource(stateID: .privateState)
-        for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)
-            event?.flags = .maskCommand
-            event?.post(tap: .cghidEventTap)
+        for patience in [500, 1000] {
+            await pressCommandV()
+            for _ in 0..<(patience / 20) {
+                if offer.isTaken {
+                    putBack(saved, on: board, unlessChangedFrom: mine)
+                    return true
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            guard board.changeCount == mine, !FocusedField.frontIsBusy else { break }
         }
+        if offer.isTaken {
+            putBack(saved, on: board, unlessChangedFrom: mine)
+            return true
+        }
+        return leave(text, on: board)
+    }
+
+    private static func leave(_ text: String, on board: NSPasteboard) -> Bool {
+        board.clearContents()
+        board.setString(text, forType: .string)
+        return false
+    }
+
+    private static func putBack(_ saved: [NSPasteboardItem], on board: NSPasteboard, unlessChangedFrom mine: Int) {
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             guard board.changeCount == mine else { return }
             board.clearContents()
             board.writeObjects(saved)
         }
-        return true
+    }
+
+    /// A key still held down would turn the paste into another shortcut.
+    private static func modifiersReleased() async {
+        let held: CGEventFlags = [.maskAlternate, .maskShift, .maskControl, .maskCommand]
+        for _ in 0..<50 {
+            if CGEventSource.flagsState(.hidSystemState).isDisjoint(with: held) { return }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private static func pressCommandV() async {
+        let source = CGEventSource(stateID: .privateState)
+        let keys: [(Int, Bool, CGEventFlags)] = [
+            (kVK_Command, true, .maskCommand), (kVK_ANSI_V, true, .maskCommand),
+            (kVK_ANSI_V, false, .maskCommand), (kVK_Command, false, []),
+        ]
+        for (key, down, flags) in keys {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+    }
+}
+
+private nonisolated final class Offer: NSObject, NSPasteboardItemDataProvider {
+    private let text: String
+    private let taken = Mutex(false)
+
+    init(_ text: String) { self.text = text }
+
+    var isTaken: Bool { taken.withLock { $0 } }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        item.setString(text, forType: type)
+        taken.withLock { $0 = true }
     }
 }

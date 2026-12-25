@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private static let ears = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
     private let transcriber = Transcriber(ears: ears)
     private let watcher = TalkKeyWatcher()
-    private lazy var panel = PillPanel(model: pill)
+    private var panel: PillPanel?
     private var waitingToShow: WordBook.Fix?
     private lazy var learner = Learner(store: store)
     private lazy var recorder = Recorder { [pill] level in Task { @MainActor in pill.heard(level) } }
@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var loadingSpeech = false
     private var starting: Task<Bool, Never>?
     private var startedByThisPress = false
+    private var startsAgain = false
     private var hideLater: Task<Void, Never>?
     private var last: (samples: [Float], heard: String, wrote: String)?
     private static let holdToTalk: TimeInterval = 0.6
@@ -111,15 +112,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             startedByThisPress = false
             Task { await finish() }
         case .finishing:
-            startedByThisPress = false
+            startedByThisPress = true
+            startsAgain.toggle()
         }
     }
 
     private func keyReleased(held: TimeInterval) {
-        if startedByThisPress, held >= Self.holdToTalk { Task { await finish() } }
+        guard startedByThisPress, held >= Self.holdToTalk else { return }
+        startsAgain = false
+        Task { await finish() }
     }
 
     private func cancelIfJustStarted() {
+        startsAgain = false
         guard startedByThisPress, phase == .recording else { return }
         phase = .finishing
         hide()
@@ -135,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hideLater?.cancel()
         pill.reset()
         pill.state = .listening
-        panel.show()
+        showPill()
         Task { try? await transcriber.load(words: store.book.words) }
         starting = Task {
             do {
@@ -155,7 +160,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func finish() async {
         guard phase == .recording else { return }
         phase = .finishing
-        defer { phase = .idle }
+        defer {
+            phase = .idle
+            if startsAgain {
+                startsAgain = false
+                begin()
+            }
+        }
         guard await starting?.value == true else { return }
         pill.state = .finishing
         let tail = TailWatcher(least: store.tail)
@@ -173,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             last = (samples, heard.text, text)
             let clip = keep(samples, heard: heard.text, wrote: text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
-            write(text, clip: clip)
+            await write(text, clip: clip)
         } catch {
             _ = keep(samples, heard: "", wrote: "")
             showBriefly(.message("That didn't work. Please try again."), for: 4)
@@ -187,15 +198,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return id
     }
 
-    private func write(_ text: String, clip: Int?) {
+    private func write(_ text: String, clip: Int?) async {
         let before = FocusedField.focused()?.characterBeforeCursor
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
-        if Paster.paste(needsSpace ? " " + text : text) {
-            hide()
+        if await Paster.paste(needsSpace ? " " + text : text) {
             learner.watch(text, clip: clip)
-            if let fix = waitingToShow { waitingToShow = nil; showBriefly(.learned(fix), for: 5) }
+            if let fix = waitingToShow {
+                waitingToShow = nil
+                showBriefly(.learned(fix), for: 5)
+            } else {
+                showBriefly(.done, for: 1)
+            }
         } else {
-            showBriefly(.message("Copied. Press Command V to paste."), for: 4)
+            showBriefly(.notPasted, for: 5)
         }
     }
 
@@ -209,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard phase != .recording else { return }
         hideLater?.cancel()
         pill.state = state
-        panel.show()
+        showPill()
         hideLater = Task {
             try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { hide() }
@@ -221,8 +236,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pill.state = .hidden
         hideLater = Task {
             try? await Task.sleep(for: .milliseconds(350))
-            if !Task.isCancelled { panel.orderOut(nil) }
+            if !Task.isCancelled { panel?.orderOut(nil) }
         }
+    }
+
+    /// macOS can drop a used window from full-screen desktops for good, but a new one joins them all.
+    private func showPill() {
+        if panel?.isVisible != true || panel?.isOnActiveSpace != true {
+            panel?.orderOut(nil)
+            panel = PillPanel(model: pill)
+        }
+        panel?.show()
     }
 
     private func addMenuBarItem() {

@@ -31,6 +31,15 @@ struct FocusedField {
         return (top?[kCGWindowOwnerPID as String] as? Int).map { pid_t($0) }
     }
 
+    /// An app that is not answering may still paste late, so it must not be asked twice.
+    static var frontIsBusy: Bool {
+        guard let front = frontProcess else { return false }
+        let root = AXUIElementCreateApplication(front)
+        AXUIElementSetMessagingTimeout(root, 0.25)
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(root, kAXRoleAttribute as CFString, &value) == .cannotComplete
+    }
+
     static var isPassword: Bool { IsSecureEventInputEnabled() }
 
     private func read(_ name: String) -> CFTypeRef? {

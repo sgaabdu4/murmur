@@ -16,7 +16,7 @@ struct Pill {
     MwPillState state = MW_PILL_HIDDEN, drawn = MW_PILL_LISTENING;
     std::wstring text;
     float levels[14] = {}, bars[14] = {};
-    float shown = 0, hover = 0, scale = 1;
+    float shown = 0, hover = 0, scale = 1, tick = 0;
     bool pointedAt = false, pointsAtButton = false, moving = false;
     ULONGLONG last = 0;
     RectF button;
@@ -24,10 +24,11 @@ struct Pill {
 
 bool isWave(MwPillState state) { return state == MW_PILL_LISTENING || state == MW_PILL_FINISHING || state == MW_PILL_WORKING; }
 
+bool isWriting(MwPillState state) { return state == MW_PILL_FINISHING || state == MW_PILL_WORKING; }
+
 float toward(float now, float goal, float step) { return now < goal ? std::min(goal, now + step) : std::max(goal, now - step); }
 
 float barGoal(int i) {
-    if (pill.drawn == MW_PILL_WORKING) return 4;
     float fromMiddle = std::fabs(i - 6.5f);
     return 4 + 20 * shape[i] * pill.levels[std::max(0, 13 - (int)(fromMiddle * 1.2f))];
 }
@@ -47,6 +48,49 @@ void drawSliders(Graphics &g, float x, float y, BYTE strength) {
         g.DrawLine(&line, x, at, x + 13, at);
         g.FillEllipse(&knob, x + knobs[i] - 1.8f, at - 1.8f, 3.6f, 3.6f);
     }
+}
+
+void drawDots(Graphics &g, float centre, float middle) {
+    float turn = GetTickCount64() % 1200 / 1200.0f;
+    for (int i = 0; i < 3; i++) {
+        float bright = 0.3f + 0.7f * std::max(0.0f, std::sin((turn - i / 6.0f) * 6.2831853f));
+        SolidBrush dot(Color((BYTE)(255 * bright), 255, 255, 255));
+        g.FillEllipse(&dot, centre - 15 + i * 12, middle - 3, 6.0f, 6.0f);
+    }
+}
+
+void drawTick(Graphics &g, float centre, float middle, float drawn) {
+    if (drawn <= 0) return;
+    const PointF from(centre - 5.5f, middle + 0.5f), turn(centre - 1.7f, middle + 4.3f), to(centre + 5.5f, middle - 3.7f);
+    const float corner = 0.33f;
+    Pen line(Color(255, 255, 255, 255), 2);
+    line.SetStartCap(LineCapRound);
+    line.SetEndCap(LineCapRound);
+    line.SetLineJoin(LineJoinRound);
+    float first = std::min(1.0f, drawn / corner), second = std::max(0.0f, (drawn - corner) / (1 - corner));
+    PointF points[3] = {from, PointF(from.X + (turn.X - from.X) * first, from.Y + (turn.Y - from.Y) * first),
+                        PointF(turn.X + (to.X - turn.X) * second, turn.Y + (to.Y - turn.Y) * second)};
+    g.DrawLines(&line, points, second > 0 ? 3 : 2);
+}
+
+float drawKey(Graphics &g, const Font &font, const std::wstring &name, float x, float middle, float keyWidth) {
+    GraphicsPath edge;
+    const float round = 14, y = middle - 11.5f, w = keyWidth - 1, h = 23;
+    x += 0.5f;
+    edge.AddArc(x, y, round, round, 180, 90);
+    edge.AddArc(x + w - round, y, round, round, 270, 90);
+    edge.AddArc(x + w - round, y + h - round, round, round, 0, 90);
+    edge.AddArc(x, y + h - round, round, round, 90, 90);
+    edge.CloseFigure();
+    SolidBrush fill(Color(33, 255, 255, 255)), white(Color(255, 255, 255, 255));
+    Pen rim(Color(71, 255, 255, 255), 1);
+    g.FillPath(&fill, &edge);
+    g.DrawPath(&rim, &edge);
+    StringFormat format(StringFormat::GenericTypographic());
+    format.SetAlignment(StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    g.DrawString(name.c_str(), (INT)name.size(), &font, RectF(x, y, w, h), &format, &white);
+    return x - 0.5f + keyWidth;
 }
 
 void draw() {
@@ -69,11 +113,15 @@ void draw() {
         g.TranslateTransform(-width / 2, -(height - below));
 
         Font font(L"Segoe UI", 13, FontStyleRegular, UnitPixel);
-        const bool wave = isWave(pill.drawn), learned = pill.drawn == MW_PILL_LEARNED;
+        const bool wave = isWave(pill.drawn), learned = pill.drawn == MW_PILL_LEARNED, done = pill.drawn == MW_PILL_DONE, keys = pill.drawn == MW_PILL_NOT_PASTED;
         std::wstring undo = L"Undo";
         float words = wave ? 0 : std::min(textWidth(g, font, pill.text), 380.0f);
         float inside = wave ? waveWidth : words + (learned ? 14 + textWidth(g, font, undo) : 0);
+        const std::wstring control = L"Ctrl";
+        const float controlWidth = keys ? textWidth(g, font, control) + 14 : 0;
         float full = 48 + inside + (wave ? 37 * pill.hover : 0);
+        if (done) full = 48 + waveWidth - (4 + waveWidth) * std::min(1.0f, pill.tick * 2.5f);
+        if (keys) full = 20 + words + 10 + controlWidth + 4 + 24 + 12;
         float x = (width - full) / 2, y = height - below - pillHeight, middle = y + pillHeight / 2;
         GraphicsPath edge;
         addCapsule(edge, x + 0.5f, y + 0.5f, full - 1, pillHeight - 1);
@@ -82,10 +130,14 @@ void draw() {
         g.FillPath(&black, &edge);
         g.DrawPath(&rim, &edge);
 
-        x += 24;
-        if (wave) {
-            SolidBrush white(Color(pill.drawn == MW_PILL_LISTENING ? 255 : 140, 255, 255, 255));
-            for (int i = 0; i < 14; i++) {
+        x += keys ? 20 : 24;
+        if (done) {
+            pill.button = RectF();
+            drawTick(g, width / 2, middle, (pill.tick - 0.35f) / 0.65f);
+        } else if (wave) {
+            SolidBrush white(Color(255, 255, 255, 255));
+            if (isWriting(pill.drawn)) drawDots(g, x + waveWidth / 2, middle);
+            else for (int i = 0; i < 14; i++) {
                 GraphicsPath bar;
                 addCapsule(bar, x + i * 6, middle - pill.bars[i] / 2, 3, pill.bars[i]);
                 g.FillPath(&white, &bar);
@@ -118,6 +170,7 @@ void draw() {
             } else {
                 pill.button = RectF();
             }
+            if (keys) drawKey(g, font, L"V", drawKey(g, font, control, x + words + 10, middle, controlWidth) + 4, middle, 24);
         }
     }
     POINT from{0, 0};
@@ -141,7 +194,9 @@ void step() {
     };
     move(pill.shown, pill.state == MW_PILL_HIDDEN ? 0.0f : 1.0f, 1 / 0.2f);
     move(pill.hover, pill.pointedAt && isWave(pill.drawn) ? 1.0f : 0.0f, 1 / 0.26f);
+    move(pill.tick, pill.drawn == MW_PILL_DONE ? 1.0f : 0.0f, pill.drawn == MW_PILL_DONE ? 1 / 0.4f : 1000);
     for (int i = 0; i < 14; i++) move(pill.bars[i], barGoal(i), 160);
+    if (isWriting(pill.state)) still = false;
     draw();
     if (still) {
         KillTimer(pill.window, 1);
@@ -241,7 +296,7 @@ void mw_pill_set(MwPillState state, const char *text) {
         if (!isWave(state) || !isWave(pill.drawn)) pill.pointsAtButton = false;
         pill.drawn = state;
         pill.text = wide(text);
-        const wchar_t *title = state == MW_PILL_LISTENING ? L"Listening" : isWave(state) ? L"Finishing" : pill.text.c_str();
+        const wchar_t *title = state == MW_PILL_LISTENING ? L"Listening" : isWave(state) ? L"Writing" : pill.text.c_str();
         SetWindowTextW(pill.window, title);
         if (wasHidden) {
             place();

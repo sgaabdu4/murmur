@@ -19,9 +19,18 @@ public enum ChangeFinder {
     static let fewestKept = 0.6
     static let closeEnough = 0.4
 
+    /// True when the text still holds most of what was typed, even with a word changed.
+    public static func holds(_ typed: String, in now: String) -> Bool {
+        let old = words(typed), new = words(now)
+        guard (1...300).contains(old.count), !new.isEmpty, new.count <= 6000 else { return false }
+        let pairs = align(old.map(\.word), new.map(\.word))
+        return !pairs.isEmpty && Double(pairs.count) >= Double(old.count) * fewestKept
+    }
+
+    private static func words(_ text: String) -> [Token] { Line.split(text).flatMap(\.tokens).filter { !$0.word.isEmpty } }
+
     public static func changes(typed: String, now: String) -> [Change] {
-        let old = Line.split(typed).flatMap(\.tokens).filter { !$0.word.isEmpty }
-        let new = Line.split(now).flatMap(\.tokens).filter { !$0.word.isEmpty }
+        let old = words(typed), new = words(now)
         guard (1...300).contains(old.count), !new.isEmpty, new.count <= 6000 else { return [] }
         let pairs = align(old.map(\.word), new.map(\.word))
         guard pairs.count >= 2, Double(pairs.count) >= Double(old.count) * fewestKept else { return [] }

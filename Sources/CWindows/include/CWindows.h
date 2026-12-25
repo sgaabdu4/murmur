@@ -46,7 +46,7 @@ void mw_field_free(void *field);
 bool mw_is_everyday(const char *word);
 
 // Pill
-typedef enum { MW_PILL_HIDDEN, MW_PILL_LISTENING, MW_PILL_FINISHING, MW_PILL_WORKING, MW_PILL_LEARNED, MW_PILL_MESSAGE } MwPillState;
+typedef enum { MW_PILL_HIDDEN, MW_PILL_LISTENING, MW_PILL_FINISHING, MW_PILL_WORKING, MW_PILL_LEARNED, MW_PILL_MESSAGE, MW_PILL_DONE, MW_PILL_NOT_PASTED } MwPillState;
 typedef enum { MW_PILL_SETTINGS, MW_PILL_UNDO } MwPillButton;
 void mw_pill_create(void (*clicked)(MwPillButton button));
 void mw_pill_set(MwPillState state, const char *text);

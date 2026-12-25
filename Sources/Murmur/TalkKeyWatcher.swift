@@ -8,6 +8,8 @@ final class TalkKeyWatcher {
 
     private var monitors: [Any] = []
     private var downAt: Date?
+    /// After this long the key is being held to talk, so a click or key press must not throw the words away.
+    private static let shortcutWithin: TimeInterval = 0.6
 
     func start() {
         guard monitors.isEmpty else { return }
@@ -23,7 +25,7 @@ final class TalkKeyWatcher {
     private func handle(_ event: NSEvent) {
         let key = key()
         guard event.type == .flagsChanged, event.keyCode == key.code else {
-            if downAt != nil {
+            if let start = downAt, Date().timeIntervalSince(start) < Self.shortcutWithin {
                 downAt = nil
                 usedAsShortcut()
             }
