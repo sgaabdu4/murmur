@@ -480,6 +480,30 @@ func wholeSentences(_ heard: String, _ wanted: String) {
     #expect(Cleaner.clean("I love konafa.", book: book, isEverydayWord: { !$0.lowercased().hasSuffix("nafa") }) == "I love kunafa.")
 }
 
+private func ends(_ typed: String, _ looks: [String?]) -> [Change] {
+    var edit = EditWatch(typed: typed)
+    for look in looks { if case .finish = edit.saw(look) { break } }
+    return ChangeFinder.changes(typed: typed, now: edit.ending)
+}
+
+@Test(arguments: [nil, "", "Write a message…", "Reply to Claude, or type / for commands"])
+func learnsAnEditThatIsSentStraightAway(_ afterSending: String?) {
+    let typed = "For widlers it would be different, wouldn't it?", fixed = "For windows it would be different, wouldn't it?"
+    let looks = [typed, typed, "For wi it would be different, wouldn't it?", fixed, fixed] + [String?](repeating: afterSending, count: 6)
+    #expect(ends(typed, looks) == [Change(heard: "widlers", meant: "windows", previous: "For", next: "it")])
+}
+
+@Test func deletingTheWholeTextTeachesNothing() {
+    let typed = "I think this is different."
+    let looks = stride(from: typed.count, through: 0, by: -1).map { String(typed.prefix($0)) } + [String](repeating: "", count: 6)
+    #expect(ends(typed, looks).isEmpty)
+}
+
+@Test func anEditIsFoundAmongOlderText() {
+    #expect(ChangeFinder.holds("Ask Zorven about it today.", in: "Hello there. Ask Zorvan about it today. Thanks."))
+    #expect(!ChangeFinder.holds("Ask Zorven about it today.", in: "Write a message…"))
+}
+
 @Test func readsBackEverySample() throws {
     let file = FileManager.default.temporaryDirectory.appending(path: "murmur-\(UUID()).wav")
     defer { try? FileManager.default.removeItem(at: file) }
