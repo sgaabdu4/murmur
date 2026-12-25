@@ -491,3 +491,18 @@ func writesEtc(heard: String, wanted: String) {
     #expect(once == wanted)
     #expect(Cleaner.clean(once, book: WordBook(words: ["Claude"]), isEverydayWord: { _ in true }) == wanted)
 }
+
+@Test(arguments: [
+    ("Sri Ramakopa. Just been super busy.", "السلام عليكم uppa. Just been super busy."),
+    ("Saramar Kupa. Just been super busy.", "السلام عليكم uppa. Just been super busy."),
+    ("Sri Ramakrishna. Was he a teacher?", "Sri Ramakrishna. Was he a teacher?"),
+    ("Sri Lanka, then home.", "Sri Lanka, then home."),
+    ("السلام عليكم، أبا.", "السلام عليكم uppa."),
+    ("السلام عليكم، oppa.", "السلام عليكم uppa."),
+    ("السلام عليكم.", "السلام عليكم."),
+    ("I read about Sri Ramakopa.", "I read about Sri Ramakopa."),
+])
+func writesTheGreeting(heard: String, wanted: String) {
+    let odd: Set<String> = ["sri", "ramakopa", "saramar", "kupa", "ramakrishna", "lanka"]
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { !odd.contains($0.lowercased()) }) == wanted)
+}
