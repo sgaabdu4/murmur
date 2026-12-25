@@ -70,6 +70,30 @@ func claudeOrCloud(_ heard: String, _ wanted: String) {
     #expect(WordBook(words: ["Claude"]).apply(to: heard, isEverydayWord: isEveryday) == wanted)
 }
 
+@Test(arguments: [
+    ("Let's do it on hello at brightbakery dot in.", "Let's do it on hello@brightbakery.in."),
+    ("Send it to Sam at example dot com and call me.", "Send it to sam@example.com and call me."),
+    ("Email me at jo dot smith at example dot co dot uk.", "Email me at jo.smith@example.co.uk."),
+    ("It's sam underscore lee 22 at example dot com, I think.", "It's sam_lee22@example.com, I think."),
+    ("Write to hello at bright bakery dot com.", "Write to hello@brightbakery.com."),
+    ("Write to hello at the rate brightbakery dot in.", "Write to hello@brightbakery.in."),
+    ("Write to hello at brightbakery.in.", "Write to hello@brightbakery.in."),
+    ("Write to hello@brightbakery dot in please.", "Write to hello@brightbakery.in please."),
+    ("Look at example dot com.", "Look at example.com."),
+    ("Go to brightbakery dot in.", "Go to brightbakery.in."),
+    ("My color dot com page is up.", "My color.com page is up."),
+    ("Look at the dot in the corner.", "Look at the dot in the corner."),
+    ("Meet Sam at the dot in the middle.", "Meet Sam at the dot in the middle."),
+    ("Look at every dot in the form.", "Look at every dot in the form."),
+    ("There is a code dot in the form.", "There is a code dot in the form."),
+    ("The dot com bubble was big.", "The dot com bubble was big."),
+    ("Meet Sam at 3 in the cloud.", "Meet Sam at 3 in the cloud."),
+    ("Meet me at home. Dot is in.", "Meet me at home. Dot is in."),
+])
+func addresses(_ heard: String, _ wanted: String) {
+    #expect(Cleaner.clean(heard, book: WordBook(), isEverydayWord: isEveryday) == wanted)
+}
+
 @Test func cloudIsLeftAloneWithoutClaudeInTheList() {
     #expect(WordBook().apply(to: "Ask cloud to go.", isEverydayWord: isEveryday) == "Ask cloud to go.")
 }
