@@ -506,3 +506,22 @@ func writesTheGreeting(heard: String, wanted: String) {
     let odd: Set<String> = ["sri", "ramakopa", "saramar", "kupa", "ramakrishna", "lanka"]
     #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: { !odd.contains($0.lowercased()) }) == wanted)
 }
+
+@Test(arguments: [
+    ("Did you commit the changes to cloud.md with the rest?", "", "Did you commit the changes to CLAUDE.md with the rest?"),
+    ("Add that rule to the Claude's.md so you stop asking.", "Claude's.md", "Add that rule to the CLAUDE.md so you stop asking."),
+    ("Read Claude dot md again.", "", "Read CLAUDE.md again."),
+    ("Check agents.md first.", "", "Check AGENTS.md first."),
+    ("Can you ask Claude Codes to stop?", "", "Can you ask Claude Code to stop?"),
+    ("A clean point cloud makes it easier.", "", "A clean point cloud makes it easier."),
+    ("I moved it over to Cloudflare last week.", "Cloudflare", "I moved it over to Cloudflare last week."),
+])
+func keepsFilesAndBrands(heard: String, soundsLikeClaude: String, wanted: String) {
+    let sounds = soundsLikeClaude.isEmpty ? [] : [WordBook.Fix(heard: soundsLikeClaude, meant: "Claude")]
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude", "Codex"]), soundsLike: sounds, isEverydayWord: { $0.lowercased() != "cloudflare" }) == wanted)
+}
+
+@Test func keepsRabbitMQ() {
+    let got = Cleaner.clean("Is RabbitMQ still running?", book: WordBook(words: ["Abid"]), soundsLike: [.init(heard: "RabbitMQ", meant: "Abid")], isEverydayWord: { $0 != "rabbitmq" })
+    #expect(got == "Is RabbitMQ still running?")
+}

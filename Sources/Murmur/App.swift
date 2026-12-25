@@ -81,6 +81,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.download = nil
     }
 
+    /// Quitting or updating must not lose what is being said.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard phase != .idle else { return .terminateNow }
+        Task {
+            await finish()
+            while phase != .idle { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .seconds(1))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     private func keyPressed() {
         switch phase {
         case .idle:
