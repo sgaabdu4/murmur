@@ -42,7 +42,7 @@ $waiting = [System.Collections.Generic.Queue[string]]::new()
 Get-ChildItem "$app\*.exe", "$app\*.dll" | ForEach-Object { $waiting.Enqueue($_.FullName) }
 while ($waiting.Count) {
     foreach ($line in & $dump -p $waiting.Dequeue()) {
-        if ($line -notmatch "DLL Name: (.+)") { continue }
+        if ($line -cnotmatch "DLL Name: (.+)") { continue }
         $name = $Matches[1].Trim()
         if (Test-Path "$app\$name") { continue }
         $found = $places | ForEach-Object { Join-Path $_ $name } | Where-Object { Test-Path $_ } | Select-Object -First 1
