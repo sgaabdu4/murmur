@@ -45,6 +45,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 
 - **Tidies as it types.** "Um" and "uh" go. Repeated words go. Sentences get capitals, full stops and question marks.
 - **Writes numbers properly.** "Three thirty pm" becomes 3:30 pm, and "two hundred and fifty pounds" becomes £250.
+- **Writes email and web addresses.** "Sam at example dot com" becomes sam@example.com.
 - **Knows Claude from cloud.** It uses the words around it to pick the right one.
 - **Uses British spelling.** Colour, organise, centre.
 - **Writes Muslim sayings in Arabic.** "Alhamdulillah" becomes الحمد لله.
