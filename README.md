@@ -6,10 +6,13 @@
 
 **Talk. It types.**
 
-Tiny, private dictation for the Mac. Your voice never leaves your computer.
+Tiny, private dictation for Mac and Windows. Your voice never leaves your computer.
 
 **[Download for Mac](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg)**<br>
 macOS 15 or later, on a Mac with Apple silicon
+
+**[Download for Windows](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur-Setup.exe)**<br>
+Windows 10 (version 1809) or later, on a 64-bit PC
 
 <img src="docs/desktop.png" width="860" alt="The Murmur pill listening at the bottom of a Mac desktop, above the Dock, with a note open behind it">
 
@@ -17,7 +20,7 @@ macOS 15 or later, on a Mac with Apple silicon
 
 ## How it works
 
-1. Tap **Right Option**.
+1. Tap **Right Option** on a Mac, or **Right Ctrl** on Windows.
 2. Say what you want to write, out loud or in a whisper.
 3. Tap it again. The text appears where your cursor is.
 
@@ -39,22 +42,33 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 
 ## Private and light
 
-- Speech is turned into text on your Mac. The internet is only used to download the speech models and to look for updates.
+- Speech is turned into text on your computer. The internet is only used to download the speech models and to look for updates.
 - Recordings are kept for 24 hours so mistakes can be fixed, then deleted. You can turn this off in settings.
-- A typical short clip takes about 0.2 seconds to write.
-- It uses up to about 875 MB of memory while working, and frees most of it two minutes after you stop.
+- On a Mac, a typical short clip takes about 0.2 seconds to write.
+- It uses up to about 875 MB of memory on a Mac and 460 MB on Windows while working, and frees most of it two minutes after you stop.
 
 ## Install
+
+### Mac
 
 1. [Download Murmur](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg), open it and drag Murmur to Applications.
 2. Open Murmur. It downloads its speech models once, about 610 MB.
 3. Allow the microphone, and allow Accessibility, which lets Murmur see the key and type for you.
 
-Murmur lives in the menu bar. It tells you when there is a new version.
+Murmur lives in the menu bar.
+
+### Windows
+
+1. [Download Murmur](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur-Setup.exe) and open it. The installer is not signed yet, so Windows may show a blue warning. Choose **More info**, then **Run anyway**.
+2. Murmur downloads its speech model once, about 420 MB. If that fails, check that your antivirus is not blocking it, then press **Try again**.
+
+Murmur lives next to the clock.
+
+On both, Murmur tells you when there is a new version.
 
 ## Working on it
 
-You need Xcode and an Apple Development certificate. Builds from source do not update themselves.
+On a Mac you need Xcode and an Apple Development certificate. On Windows you need Swift, Visual Studio and Inno Setup. Builds from source do not update themselves.
 
 | Command | What it does |
 |---|---|
@@ -62,7 +76,8 @@ You need Xcode and an Apple Development certificate. Builds from source do not u
 | `swift test` | Checks the text rules |
 | `scripts/replay.sh` | Runs your last 24 hours of dictations through the current code and shows what changed |
 | `scripts/eval.sh dev` | Scores the rules on saved speech model output and lists the misses |
-| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` does this on GitHub and publishes it |
+| `scripts/windows/build.ps1` | Makes the Windows installer |
+| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub and publishes them |
 
 To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench hear build/eval-audio build/heard.json`. Cases marked `held` are for checking only. Do not tune rules on them.
 
@@ -71,4 +86,5 @@ To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench 
 - [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
 - [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model and the name checker (CC BY 4.0)
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
-- [Sparkle](https://sparkle-project.org), which handles updates
+- [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows
+- [Sparkle](https://sparkle-project.org) and [WinSparkle](https://winsparkle.org), which handle updates

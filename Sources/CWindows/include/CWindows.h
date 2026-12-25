@@ -1,0 +1,91 @@
+#ifndef MURMUR_WINDOWS_H
+#define MURMUR_WINDOWS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// All text is UTF-8. Text that is returned must be freed with mw_free.
+void mw_free(char *text);
+
+// Speech
+typedef struct { double from, to; } MwSpan;
+typedef struct { char *text; MwSpan *words; int32_t count; } MwHeard;
+void *mw_speech_open(const char *folder, const char *model, int32_t threads, char **problem);
+bool mw_speech_run(void *speech, const float *samples, int32_t count, MwHeard *heard, char **problem);
+void mw_heard_free(MwHeard *heard);
+void mw_speech_close(void *speech);
+
+// Files
+typedef void (*MwProgress)(void *context, double part);
+bool mw_download(const char *url, const char *file, const char *sha256, MwProgress progress, void *context, char **problem);
+char *mw_data_folder(void);
+char *mw_app_folder(void);
+char *mw_user_name(void);
+
+// Microphone, 16 kHz mono
+typedef void (*MwSound)(void *context, const float *samples, int32_t count);
+void *mw_microphone_start(const char *id, MwSound sound, void *context);
+void mw_microphone_stop(void *microphone);
+
+// Keyboard
+typedef enum { MW_KEY_PRESSED, MW_KEY_RELEASED, MW_KEY_USED_AS_SHORTCUT } MwKeyEvent;
+typedef void (*MwKey)(MwKeyEvent event, double held);
+void mw_keys_start(int32_t key, MwKey happened);
+void mw_keys_choose(int32_t key);
+
+// Typing
+bool mw_paste(const char *text);
+void *mw_field_focused(bool *is_password);
+char *mw_field_text(void *field, int32_t longest);
+char *mw_field_before_cursor(void *field);
+void mw_field_free(void *field);
+bool mw_is_everyday(const char *word);
+
+// Pill
+typedef enum { MW_PILL_HIDDEN, MW_PILL_LISTENING, MW_PILL_FINISHING, MW_PILL_WORKING, MW_PILL_LEARNED, MW_PILL_MESSAGE } MwPillState;
+typedef enum { MW_PILL_SETTINGS, MW_PILL_UNDO } MwPillButton;
+void mw_pill_create(void (*clicked)(MwPillButton button));
+void mw_pill_set(MwPillState state, const char *text);
+void mw_pill_levels(const float *levels, int32_t count);
+
+// Tray and windows
+typedef enum { MW_MENU_SETTINGS, MW_MENU_UPDATES, MW_MENU_MISTAKE, MW_MENU_QUIT } MwMenu;
+void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item));
+void mw_run(void (*wake)(void));
+void mw_wake(void);
+void mw_quit(void);
+bool mw_only_copy(void);
+bool mw_opens_at_start(void);
+void mw_set_opens_at_start(bool on);
+
+typedef struct {
+    int32_t key;
+    const char *microphone;
+    double tail;
+    bool opens_at_start, has_updates, checks_updates, keeps_day;
+    double download;
+    const char *problem;
+    const char *words;
+    const char *fixes;
+} MwSettings;
+typedef enum {
+    MW_SET_KEY, MW_SET_MICROPHONE, MW_SET_TAIL, MW_SET_START, MW_SET_UPDATES, MW_SET_KEEPS_DAY,
+    MW_ADD_WORD, MW_REMOVE_WORD, MW_REMOVE_FIX, MW_TRY_AGAIN
+} MwEdit;
+void mw_settings_show(const MwSettings *settings, void (*edited)(MwEdit edit, const char *text, double number));
+void mw_settings_update(const MwSettings *settings);
+
+// Updates
+bool mw_updates_start(const char *feed, const char *key, const char *version, void (*should_quit)(void));
+void mw_updates_check(void);
+bool mw_updates_checks(void);
+void mw_updates_set_checks(bool on);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
