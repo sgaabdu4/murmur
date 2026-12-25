@@ -29,15 +29,15 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 
 | Listening | Writing | Learning |
 |:---:|:---:|:---:|
-| <img src="docs/pill-listening.png" width="200" alt="Black pill with a white wave"> | <img src="docs/pill-writing.png" width="200" alt="Black pill with a row of dots"> | <img src="docs/pill-learned.png" width="240" alt="Black pill saying Learned kunafa, with an Undo button"> |
+| <img src="docs/pill-listening.png" width="200" alt="Black pill with a white wave"> | <img src="docs/pill-writing.png" width="200" alt="Black pill with a row of dots"> | <img src="docs/pill-learned.png" width="240" alt="Black pill saying Learned Kathryn, with an Undo button"> |
 
 ## It learns from your edits
 
 Dictation apps often get the same name wrong again and again. With Murmur, you fix it like any other typo:
 
-1. Murmur writes "konafa". You wanted "kunafa".
+1. Murmur writes "Catherine". Your friend is "Kathryn".
 2. Correct it right where you typed it.
-3. The pill says **Learned kunafa**. From then on, Murmur writes it your way.
+3. The pill says **Learned Kathryn**. From then on, Murmur writes it your way.
 
 There is nothing to train and no list to fill in. If it learned something you didn't mean, press **Undo**. You can see everything it has learned in settings, remove any of it, or add words and names yourself. It is more careful with everyday words, so one odd edit doesn't change how a common word is written. It all stays on your computer.
 
