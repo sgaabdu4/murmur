@@ -586,3 +586,35 @@ func keepsFilesAndBrands(heard: String, soundsLikeClaude: String, wanted: String
     let got = Cleaner.clean("Is RabbitMQ still running?", book: WordBook(words: ["Abid"]), soundsLike: [.init(heard: "RabbitMQ", meant: "Abid")], isEverydayWord: { $0 != "rabbitmq" })
     #expect(got == "Is RabbitMQ still running?")
 }
+
+private let ordinary = Set("""
+    a adrenaline and arm ask can carmen clara corey daily fractured give had has he hillary i is meet need needs of oxygen patient piper pressure prima queen \
+    ready report river said she started stop summarise takes tests the this to today tomorrow was with
+    """.split(whereSeparator: \.isWhitespace).map(String.init))
+
+@Test(arguments: [
+    ("She takes adoxaban daily.", "She takes edoxaban daily."),
+    ("Stop the metaprolol today.", "Stop the metoprolol today."),
+    ("He has pylonephritis.", "He has pyelonephritis."),
+    ("Beta methazone daily.", "Betamethasone daily."),
+    ("He takes prima queen daily.", "He takes prima queen daily."),
+    ("Started pentoprazole, today.", "Started pantoprazole, today."),
+    ("The patient has diarrhea.", "The patient has diarrhoea."),
+])
+func writesMedicalWords(heard: String, wanted: String) {
+    #expect(Cleaner.clean(heard, book: WordBook(words: []), isEverydayWord: { ordinary.contains($0.lowercased()) }) == wanted)
+}
+
+@Test(arguments: [
+    "She had hyperkalaemia.", "She had hypokalaemia.", "The patient is hypoglycaemic today.", "He has a hemithorax.", "He takes chloroxine daily.",
+    "He takes clinidine daily.", "She takes hydroxyzine daily.", "She takes hydralazine daily.", "Clara said the report is ready.", "I need to meet Hillary tomorrow.",
+])
+func leavesRealMedicalWordsAndNames(text: String) {
+    #expect(Cleaner.clean(text, book: WordBook(words: []), isEverydayWord: { ordinary.contains($0.lowercased()) }) == text)
+}
+
+@Test func leavesYourOwnWordsAlone() {
+    let clean = { Cleaner.clean("I need Pentoprazol today.", book: WordBook(words: $0), isEverydayWord: { ordinary.contains($0.lowercased()) }) }
+    #expect(clean(["Pentoprazol"]) == "I need Pentoprazol today.")
+    #expect(clean([]) == "I need pantoprazole today.")
+}

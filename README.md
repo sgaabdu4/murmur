@@ -46,6 +46,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 - **Tidies as it types.** "Um" and "uh" go. Repeated words go. Sentences get capitals, full stops and question marks.
 - **Writes numbers properly.** "Three thirty pm" becomes 3:30 pm, and "two hundred and fifty pounds" becomes £250.
 - **Writes email and web addresses.** "Sam at example dot com" becomes sam@example.com.
+- **Spells medical words.** "Metaprolol" becomes metoprolol. If a word could be two different medicines, it is left as heard. Always check medicines and doses yourself.
 - **Knows Claude from cloud.** It uses the words around it to pick the right one.
 - **Uses British spelling.** Colour, organise, centre.
 - **Writes Muslim sayings in Arabic.** "Alhamdulillah" becomes الحمد لله.
@@ -101,3 +102,4 @@ To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
 - [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows
 - [Sparkle](https://sparkle-project.org) and [WinSparkle](https://winsparkle.org), which handle updates
+- RxNorm, for medicine names. This product uses publicly available data from the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for the product and does not endorse or recommend this or any other product.
