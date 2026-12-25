@@ -9,7 +9,7 @@
 namespace {
 const CLSID enumeratorClass = __uuidof(MMDeviceEnumerator);
 
-struct Microphone {
+struct Capture {
     HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE opened = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     std::atomic<bool> stopping{false};
@@ -19,7 +19,7 @@ struct Microphone {
     void *context = nullptr;
     std::thread thread;
 
-    ~Microphone() {
+    ~Capture() {
         CloseHandle(ready);
         CloseHandle(opened);
     }
@@ -104,7 +104,7 @@ std::vector<std::pair<std::wstring, std::wstring>> microphones() {
 }
 
 void *mw_microphone_start(const char *id, MwSound sound, void *context) {
-    auto microphone = new Microphone;
+    auto microphone = new Capture;
     microphone->id = wide(id);
     microphone->sound = sound;
     microphone->context = context;
@@ -116,7 +116,7 @@ void *mw_microphone_start(const char *id, MwSound sound, void *context) {
 }
 
 void mw_microphone_stop(void *handle) {
-    auto microphone = static_cast<Microphone *>(handle);
+    auto microphone = static_cast<Capture *>(handle);
     microphone->stopping = true;
     SetEvent(microphone->ready);
     microphone->thread.join();
