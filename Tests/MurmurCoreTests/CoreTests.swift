@@ -588,7 +588,7 @@ func keepsFilesAndBrands(heard: String, soundsLikeClaude: String, wanted: String
 }
 
 private let ordinary = Set("""
-    a adrenaline and arm ask can carmen clara corey daily fractured give had has he hillary i is meet need needs of oxygen patient piper pressure prima queen \
+    a adrenaline and arm on ask can carmen clara corey daily fractured give had has he hillary i is meet need needs of oxygen patient piper pressure prima queen \
     ready report river said she started stop summarise takes tests the this to today tomorrow was with
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
@@ -600,6 +600,10 @@ private let ordinary = Set("""
     ("He takes prima queen daily.", "He takes prima queen daily."),
     ("Started pentoprazole, today.", "Started pantoprazole, today."),
     ("The patient has diarrhea.", "The patient has diarrhoea."),
+    ("The patient has hypokalemia.", "The patient has hypokalaemia."),
+    ("Hemoglobin is ready.", "Haemoglobin is ready."),
+    ("Give on dancetron today.", "Give ondansetron today."),
+    ("He takes levo carnitine daily.", "He takes levocarnitine daily."),
 ])
 func writesMedicalWords(heard: String, wanted: String) {
     #expect(Cleaner.clean(heard, book: WordBook(words: []), isEverydayWord: { ordinary.contains($0.lowercased()) }) == wanted)
@@ -617,4 +621,8 @@ func leavesRealMedicalWordsAndNames(text: String) {
     let clean = { Cleaner.clean("I need Pentoprazol today.", book: WordBook(words: $0), isEverydayWord: { ordinary.contains($0.lowercased()) }) }
     #expect(clean(["Pentoprazol"]) == "I need Pentoprazol today.")
     #expect(clean([]) == "I need pantoprazole today.")
+}
+
+@Test func medicalWordsAreBritish() {
+    for word in MedicalWords.general + MedicalWords.drugs { #expect(British.spell(word, leaving: []) == word) }
 }
