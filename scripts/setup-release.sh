@@ -8,18 +8,22 @@ tools=".build/artifacts/sparkle/Sparkle/bin"
 gh auth status >/dev/null
 [ -x "$tools/generate_keys" ] || swift package resolve
 
-ask_file() {
-  local path
-  read -r -e -p "$1 (drag the file here): " path
-  path="${path//\\ / }"; path="${path%"${path##*[![:space:]]}"}"; path="${path#\'}"; path="${path%\'}"
-  [ -f "$path" ] || { echo "There is no file at $path" >&2; exit 1; }
-  printf '%s' "$path"
-}
+newest() { ls -t "$HOME"/Downloads/$1 2>/dev/null | sed -n 1p || true; }
 
-certificate="$(ask_file "Developer ID certificate, .p12")"
+certificate="$(newest '*.p12')"
+notary="$(newest 'AuthKey_*.p8')"
+[ -n "$certificate" ] || { echo "There is no .p12 file in Downloads. Export the Developer ID certificate from Keychain Access first."; exit 1; }
+[ -n "$notary" ] || { echo "There is no AuthKey .p8 file in Downloads."; exit 1; }
+key_id="$(basename "$notary" .p8)"; key_id="${key_id#AuthKey_}"; key_id="${key_id%% *}"
+echo "Certificate: $certificate"
+echo "Apple key:   $notary"
+read -r -p "Are these right? Type y: " answer
+[ "$answer" = "y" ] || exit 1
+
 read -r -s -p "Password you gave the .p12: " password; echo
-notary="$(ask_file "App Store Connect key, .p8")"
-read -r -p "Key ID: " key_id
+subject="$(/usr/bin/openssl pkcs12 -in "$certificate" -nokeys -clcerts -passin stdin 2>/dev/null <<<"$password" | /usr/bin/openssl x509 -noout -subject 2>/dev/null || true)"
+[[ "$subject" == *"Developer ID Application"* ]] || { echo "That password did not open it, or it is not a Developer ID Application certificate."; exit 1; }
+/usr/bin/openssl pkcs12 -in "$certificate" -nocerts -nodes -passin stdin 2>/dev/null <<<"$password" | grep "PRIVATE KEY" >/dev/null || { echo "The .p12 has no private key in it. Export it from My Certificates."; exit 1; }
 read -r -p "Issuer ID: " issuer
 
 echo "Checking the Apple key"
