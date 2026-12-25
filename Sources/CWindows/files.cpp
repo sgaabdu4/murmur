@@ -89,7 +89,7 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
         size = sizeof(length);
         WinHttpQueryHeaders(request.h, WINHTTP_QUERY_CONTENT_LENGTH, nullptr, length, &size, nullptr);
         LONGLONG total = have + _wtoi64(length);
-        int shown = -1;
+        ULONGLONG shown = 0;
         for (;;) {
             if (!WinHttpReadData(request.h, buffer.data(), (DWORD)buffer.size(), &n)) return lost();
             if (!n) break;
@@ -97,8 +97,7 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
             if (!WriteFile(out, buffer.data(), n, &wrote, nullptr) || wrote != n) return "Could not save the speech model. Is the disk full?";
             hash.add(buffer.data(), n);
             have += n;
-            int now = total > 0 ? (int)(420 * have / total) : 0;
-            if (now != shown) { shown = now; progress(context, now / 420.0); }
+            if (total > 0 && GetTickCount64() - shown >= 250) { shown = GetTickCount64(); progress(context, (double)have / total); }
         }
         if (total > 0 && have < total) return lost();
     }
