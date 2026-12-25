@@ -6,7 +6,7 @@ actor Field {
     private let field: UnsafeMutableRawPointer
 
     private init(_ field: sending UnsafeMutableRawPointer) { self.field = field }
-    deinit { mw_field_free(field) }
+    isolated deinit { mw_field_free(field) }
 
     struct Look: Sendable {
         var field: Field?
