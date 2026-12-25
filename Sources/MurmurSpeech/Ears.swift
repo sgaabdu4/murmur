@@ -73,6 +73,7 @@ struct Listener: Sendable {
         if !hasCohere {
             // The library counts a finished download as half of the work.
             try await ModelHub.download(.cohereTranscribe2NanoCoreml, to: modelsFolder, progressHandler: { progress?(min(1, $0.fractionCompleted * 2)) })
+            progress?(1)
         }
         let folder = cohereFolder
         let models = try await CoherePipeline.loadModels(

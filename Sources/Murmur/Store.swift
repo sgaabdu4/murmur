@@ -50,7 +50,8 @@ final class Store {
             try? opensAtLogin ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
         }
     }
-    var download: Double?
+    enum Speech: Equatable { case downloading(Double), preparing, ready, failed }
+    var speech = Speech.preparing
     var problem: String?
     var tryAgain: () -> Void = {}
     var updates = Updates()

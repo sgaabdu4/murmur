@@ -10,13 +10,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            if let part = store.download {
-                Section {
-                    ProgressView(value: part) { Text("Downloading the speech model") } currentValueLabel: {
-                        Text("About 610 MB, only once")
-                    }
-                }
-            }
+            if !isSetUp { setup }
             if let problem = store.problem { Section {
                 HStack {
                     Text(problem).foregroundStyle(.red)
@@ -24,8 +18,6 @@ struct SettingsView: View {
                     Button("Try again") { store.tryAgain() }
                 }
             } }
-            if !canListen { permission("Murmur needs the microphone to hear you.", pane: "Privacy_Microphone") }
-            if !canType { permission("Murmur needs Accessibility to see the key and type for you.", pane: "Privacy_Accessibility") }
 
             Section("Settings") {
                 Picker("Key", selection: $store.key) { ForEach(TalkKey.allCases) { Text($0.name).tag($0) } }
@@ -88,13 +80,66 @@ struct SettingsView: View {
         }
     }
 
-    private func permission(_ why: String, pane: String) -> some View {
+    private var isSetUp: Bool { canListen && canType && store.speech == .ready }
+
+    private var setup: some View {
         Section {
-            HStack {
-                Text(why)
-                Spacer()
-                Link("Open Settings", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+            permission("1. Microphone", why: "Lets Murmur hear you.", allowed: canListen, pane: "Privacy_Microphone")
+            permission("2. Accessibility", why: "Lets Murmur see your key and type for you.", allowed: canType, pane: "Privacy_Accessibility")
+            step("3. Speech model", icon: speechIcon) {
+                switch store.speech {
+                case .downloading(let part):
+                    ProgressView(value: part)
+                    Text("Downloading, \(Int(part * 610)) of 610 MB. Only once.")
+                case .preparing:
+                    ProgressView().progressViewStyle(.linear)
+                    Text("Getting it ready for this Mac. The first time can take a few minutes.")
+                case .ready: Text("Ready")
+                case .failed: Text("Not ready yet")
+                }
             }
+        } header: {
+            Text("Set up Murmur")
+            Text(advice)
+        }
+    }
+
+    private var advice: String {
+        switch (canListen && canType, store.speech) {
+        case (true, .failed): "The speech model still needs to load."
+        case (true, _): "Nearly there. Nothing left for you to do."
+        case (false, .downloading): "Do steps 1 and 2 while the download runs."
+        case (false, _): "Allow steps 1 and 2 to start talking."
+        }
+    }
+
+    private var speechIcon: (name: String, colour: Color) {
+        switch store.speech {
+        case .downloading: ("arrow.down.circle", .accentColor)
+        case .preparing: ("gearshape", .accentColor)
+        case .ready: ("checkmark.circle.fill", .green)
+        case .failed: ("exclamationmark.circle", .red)
+        }
+    }
+
+    private func permission(_ title: String, why: String, allowed: Bool, pane: String) -> some View {
+        HStack {
+            step(title, icon: allowed ? ("checkmark.circle.fill", .green) : ("circle", .secondary)) { Text(allowed ? "Allowed" : why) }
+            if !allowed {
+                Link("Allow", destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func step(_ title: String, icon: (name: String, colour: Color), @ViewBuilder detail: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon.name).foregroundStyle(icon.colour).font(.title3).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fontWeight(.medium)
+                detail().font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
         }
     }
 }
