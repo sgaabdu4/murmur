@@ -249,13 +249,30 @@ void create() {
 }
 }
 
+static void centre() {
+    POINT mouse;
+    GetCursorPos(&mouse);
+    MONITORINFO screen{sizeof(screen)};
+    GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST), &screen);
+    // Moving twice, because Windows resizes the window when it reaches a sharper screen.
+    for (int i = 0; i < 2; i++) {
+        RECT box;
+        GetWindowRect(window, &box);
+        LONG x = (screen.rcWork.left + screen.rcWork.right - (box.right - box.left)) / 2;
+        LONG y = std::max(screen.rcWork.top, (screen.rcWork.top + screen.rcWork.bottom - (box.bottom - box.top)) / 2);
+        SetWindowPos(window, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
 bool settingsMessage(MSG *message) { return window && IsWindowVisible(window) && IsDialogMessageW(window, message); }
 
 void mw_settings_show(const MwSettings *settings, void (*edited)(MwEdit edit, const char *text, double number)) {
     tell = edited;
     if (!window) create();
     if (!IsWindowVisible(window)) findMicrophones();
+    bool wasHidden = !IsWindowVisible(window);
     fill(*settings);
+    if (wasHidden) centre();
     ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(window);
 }

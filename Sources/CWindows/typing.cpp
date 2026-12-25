@@ -116,6 +116,24 @@ std::wstring taken(BSTR text) {
     return out;
 }
 
+// Plain Windows text boxes answer this quickly, and some of them get the slower question below wrong.
+char *beforeCursorInBox() {
+    GUITHREADINFO front{sizeof(front)};
+    wchar_t kind[100] = L"";
+    if (!GetGUIThreadInfo(0, &front) || !front.hwndFocus || !RealGetWindowClassW(front.hwndFocus, kind, 100) || _wcsicmp(kind, L"Edit")) return nullptr;
+    auto ask = [&](UINT message, WPARAM w, LPARAM l, DWORD_PTR &answer) {
+        return SendMessageTimeoutW(front.hwndFocus, message, w, l, SMTO_ABORTIFHUNG, 300, &answer) != 0;
+    };
+    DWORD_PTR selection = 0, size = 0;
+    if (!ask(EM_GETSEL, 0, 0, selection) || !ask(WM_GETTEXTLENGTH, 0, 0, size)) return nullptr;
+    // The short answer only holds the first 65,535 characters.
+    if (size >= 0xFFFF) return nullptr;
+    size_t cursor = LOWORD(selection);
+    std::wstring text(size + 1, L'\0');
+    if (!cursor || !ask(WM_GETTEXT, size + 1, (LPARAM)&text[0], size) || cursor > size) return nullptr;
+    return copied(text.substr(cursor > 1 ? cursor - 2 : 0, cursor > 1 ? 2 : 1));
+}
+
 bool textPattern(void *field, Com<IUIAutomationTextPattern> &pattern) {
     return SUCCEEDED(static_cast<IUIAutomationElement *>(field)->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(pattern.out()))) && pattern;
 }
@@ -183,6 +201,7 @@ char *mw_field_text(void *field, int32_t longest) {
 
 char *mw_field_before_cursor(void *field) {
     useCom();
+    if (char *found = beforeCursorInBox()) return found;
     Com<IUIAutomationTextPattern> pattern;
     Com<IUIAutomationTextRangeArray> chosenText;
     Com<IUIAutomationTextRange> cursor;

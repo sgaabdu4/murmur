@@ -74,6 +74,11 @@ $from = Get-Date
 Check "It types what was said" (Wait-For 30 { (Box) -match "Thursday" }) ("'{0}' after {1:n1} seconds" -f (Box), ((Get-Date) - $from).TotalSeconds)
 Start-Sleep 1
 Picture "2-typed"
+$murmur.Refresh(); $full = $murmur.WorkingSet64
+"      Memory with the model loaded: {0:n0} MB, {1:n0} MB of its own" -f ($full / 1MB), ($murmur.PrivateMemorySize64 / 1MB)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$focus = [System.Windows.Automation.AutomationElement]::FocusedElement
+"      Text box: {0}, answers to {1}" -f $focus.Current.ClassName, (($focus.GetSupportedPatterns() | ForEach-Object ProgrammaticName) -join ", ")
 Check "The copied text is put back" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text") ([System.Windows.Forms.Clipboard]::GetText())
 
 Start-Sleep 3
@@ -96,6 +101,29 @@ $before = Box
 Start-Sleep 5
 Check "Right Ctrl with another key does not dictate" ((Box) -eq $before)
 
+Stop-Process $front.Id -ErrorAction Ignore
+
+$page = "<title>empty</title><textarea id=t autofocus style='width:95%;height:200px;font:18px sans-serif' oninput='document.title=t.value'></textarea><script>onkeydown=e=>{if(e.key=='F2'){t.value=t.value.replace('meeting','meetyng');document.title=t.value}}</script>"
+[IO.File]::WriteAllText("$Out\page.html", $page)
+Start-Process msedge -ArgumentList "--no-first-run", "--disable-sync", "--start-maximized", "--user-data-dir=`"$env:TEMP\edge`"", "`"file:///$($Out.Replace('\', '/'))/page.html`""
+function Tab { (Get-Process msedge -ErrorAction Ignore | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle }
+$opened = Wait-For 40 { (Tab) -match "empty" }
+Check "A web page opened in Edge" $opened (Tab)
+Start-Sleep 3
+Click 200 250
+Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
+Check "It types into a web page" (Wait-For 30 { (Tab) -match "Please book" }) (Tab)
+Start-Sleep 4
+[System.Windows.Forms.SendKeys]::SendWait("{F2}")
+Check "It notices a fix in a web page" (Wait-For 15 { (Notes) -match "meetyng" })
+[System.Windows.Forms.SendKeys]::SendWait("{END}")
+$long = (Tab).Length
+Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
+Wait-For 30 { (Tab).Length -gt $long + 10 } | Out-Null
+Check "The spacing is right in a web page" ((Tab) -cmatch "\. Please") (Tab)
+Picture "5-web-page"
+Get-Process msedge -ErrorAction Ignore | Stop-Process -Force -ErrorAction Ignore
+
 Start-Process $exe
 Start-Sleep 3
 Picture "4-settings"
@@ -105,13 +133,13 @@ $murmur.Refresh(); $busy = $murmur.TotalProcessorTime.TotalMilliseconds
 Start-Sleep 20
 $murmur.Refresh()
 Check "It rests when not used" (($murmur.TotalProcessorTime.TotalMilliseconds - $busy) -lt 100) ("{0:n0} ms of work in 20 seconds" -f ($murmur.TotalProcessorTime.TotalMilliseconds - $busy))
-$rested = Wait-For 130 { $murmur.Refresh(); $murmur.PrivateMemorySize64 -lt 150MB }
-Check "It frees the model after two minutes" $rested ("{0:n0} MB" -f ($murmur.PrivateMemorySize64 / 1MB))
+$rested = Wait-For 130 { $murmur.Refresh(); $murmur.WorkingSet64 -lt 150MB }
+Check "It frees the model after two minutes" ($rested -and $full -gt 200MB) ("from {0:n0} to {1:n0} MB" -f ($full / 1MB), ($murmur.WorkingSet64 / 1MB))
 
-Stop-Process $front.Id -ErrorAction Ignore
-Start-Process $Setup -ArgumentList "/VERYSILENT" -Wait
+$again = Start-Process $Setup -ArgumentList "/VERYSILENT" -PassThru
+Check "Installing again finishes" ($again.WaitForExit(60000))
 Check "Installing again closes the old copy and opens the new one" (Wait-For 20 { $now = @(Get-Process Murmur -ErrorAction Ignore); $now.Count -eq 1 -and $now[0].Id -ne $murmur.Id })
-Start-Process "$env:LOCALAPPDATA\Programs\Murmur\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+Start-Process "$env:LOCALAPPDATA\Programs\Murmur\unins000.exe" -ArgumentList "/VERYSILENT"
 Check "Removing it leaves nothing behind" ((Wait-For 20 { -not (Test-Path $exe) }) -and -not (Test-Path $data))
 "$script:failed failed"
 exit $script:failed
