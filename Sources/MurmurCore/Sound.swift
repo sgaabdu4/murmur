@@ -68,6 +68,9 @@ public enum Sound {
     }
 }
 
+/// A forgotten recording must not leave the microphone on.
+public let longestRecording: TimeInterval = 1800
+
 public struct TailWatcher: Sendable {
     public var least: Double
     public var most: Double

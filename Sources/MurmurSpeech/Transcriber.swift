@@ -20,6 +20,7 @@ public actor Transcriber {
     public private(set) var secondLooks = 0
 
     public init(ears: Ears = .parakeet, tuning: Tuning? = nil, keepLoaded: Duration = .seconds(120)) {
+        Models.lock
         self.ears = ears
         self.tuning = tuning ?? .best(for: ears)
         self.keepLoaded = keepLoaded

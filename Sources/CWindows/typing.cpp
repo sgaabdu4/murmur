@@ -61,6 +61,16 @@ bool put(UINT kind, const void *data, SIZE_T size) {
     return false;
 }
 
+// It can be a password, so clipboard history is asked not to keep it.
+bool putPrivately(const std::wstring &words) {
+    EmptyClipboard();
+    bool ok = put(CF_UNICODETEXT, words.c_str(), (words.size() + 1) * sizeof(wchar_t));
+    DWORD no = 0;
+    for (auto name : {L"ExcludeClipboardContentFromMonitorProcessing", L"CanIncludeInClipboardHistory", L"CanUploadToCloudClipboard"})
+        put(RegisterClipboardFormatW(name), &no, sizeof(no));
+    return ok;
+}
+
 void CALLBACK putBack(HWND window, UINT, UINT_PTR timer, DWORD) {
     KillTimer(window, timer);
     if (GetClipboardSequenceNumber() == mine && openClipboard()) {
@@ -139,6 +149,14 @@ bool textPattern(void *field, Com<IUIAutomationTextPattern> &pattern) {
 }
 }
 
+bool mw_leave_on_clipboard(const char *text) {
+    if (!openClipboard()) return false;
+    KillTimer(mainWindow(), 77);
+    bool ok = putPrivately(wide(text));
+    CloseClipboard();
+    return ok;
+}
+
 bool mw_paste(const char *text) {
     std::wstring words = wide(text);
     if (!openClipboard()) return false;
@@ -146,14 +164,7 @@ bool mw_paste(const char *text) {
     bool willPutBack = canType();
     // A second dictation inside the wait must not save the first one as the user's clipboard.
     if (willPutBack && GetClipboardSequenceNumber() != mine) remember();
-    EmptyClipboard();
-    bool ok = put(CF_UNICODETEXT, words.c_str(), (words.size() + 1) * sizeof(wchar_t));
-    if (willPutBack) {
-        DWORD no = 0;
-        put(RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"), &no, sizeof(no));
-        put(RegisterClipboardFormatW(L"CanIncludeInClipboardHistory"), &no, sizeof(no));
-        put(RegisterClipboardFormatW(L"CanUploadToCloudClipboard"), &no, sizeof(no));
-    }
+    bool ok = putPrivately(words);
     CloseClipboard();
     if (!ok || !willPutBack) return false;
     mine = GetClipboardSequenceNumber();

@@ -43,7 +43,10 @@ Murmur keeps listening for a moment after you stop, so your last word isn't cut 
 ## Private and light
 
 - Speech is turned into text on your computer. The internet is only used to download the speech models and to look for updates.
-- Recordings are kept for 24 hours so mistakes can be fixed, then deleted. You can turn this off in settings.
+- Recordings are kept for 24 hours so mistakes can be fixed, then deleted. If Murmur is closed at the time, they are deleted when it next opens. You can turn this off in settings.
+- Mistakes and test sentences you choose to save stay until you delete them. **Show saved recordings** in the menu opens their folder.
+- The microphone turns off after 30 minutes, or when the screen locks. What you said waits on the clipboard.
+- Dictated text is marked so that clipboard history leaves it out.
 - On a Mac, a typical short clip takes about 0.2 seconds to write.
 - It uses up to about 875 MB of memory on a Mac and 460 MB on Windows while working, and frees most of it two minutes after you stop.
 
@@ -77,7 +80,7 @@ On a Mac you need Xcode and an Apple Development certificate. On Windows you nee
 | `scripts/replay.sh` | Runs your last 24 hours of dictations through the current code and shows what changed |
 | `scripts/eval.sh dev` | Scores the rules on saved speech model output and lists the misses |
 | `scripts/windows/build.ps1` | Makes the Windows installer |
-| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub and publishes them |
+| `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub, and publishes them once the owner approves |
 
 To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench hear build/eval-audio build/heard.json`. Cases marked `held` are for checking only. Do not tune rules on them.
 

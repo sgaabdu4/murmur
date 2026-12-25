@@ -1,12 +1,15 @@
 #include "drawing.h"
 #include "parts.h"
 #include <shellapi.h>
+#include <wtsapi32.h>
 #include <atomic>
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "uuid.lib")
+#pragma comment(lib, "wtsapi32.lib")
+#pragma comment(lib, "shell32.lib")
 
 namespace {
 const UINT wakeMessage = WM_APP + 1, trayMessage = WM_APP + 2, openMessage = WM_APP + 3;
@@ -16,6 +19,7 @@ std::atomic<HWND> window{nullptr};
 std::atomic<bool> waking{false};
 void (*wakeSwift)(void) = nullptr;
 void (*menuChosen)(MwMenu) = nullptr;
+void (*wentAway)(void) = nullptr;
 bool hasUpdates = false;
 UINT taskbarMade = 0;
 HICON icon = nullptr;
@@ -52,6 +56,7 @@ void showMenu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_SETTINGS, L"Words and settings…");
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_MISTAKE, L"Save last dictation as a mistake");
+    AppendMenuW(menu, MF_STRING, 1 + MW_MENU_RECORDINGS, L"Show saved recordings");
     if (hasUpdates) AppendMenuW(menu, MF_STRING, 1 + MW_MENU_UPDATES, L"Check for updates…");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_QUIT, L"Quit Murmur");
@@ -84,6 +89,12 @@ LRESULT CALLBACK handle(HWND w, UINT message, WPARAM a, LPARAM b) {
     case WM_SETTINGCHANGE:
         if (icon) showTray(NIM_MODIFY);
         return 0;
+    case WM_WTSSESSION_CHANGE:
+        if (wentAway && (a == WTS_SESSION_LOCK || a == WTS_CONSOLE_DISCONNECT || a == WTS_REMOTE_DISCONNECT)) wentAway();
+        return 0;
+    case WM_POWERBROADCAST:
+        if (wentAway && a == PBT_APMSUSPEND) wentAway();
+        return TRUE;
     case WM_ENDSESSION:
         if (a && menuChosen) menuChosen(MW_MENU_QUIT);
         return 0;
@@ -164,6 +175,13 @@ void mw_wake(void) {
 }
 
 void mw_quit(void) { PostQuitMessage(0); }
+
+void mw_when_locked(void (*locked)(void)) {
+    wentAway = locked;
+    WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
+}
+
+void mw_show_folder(const char *folder) { ShellExecuteW(nullptr, L"explore", wide(folder).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
 void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item)) {
     hasUpdates = has_updates;

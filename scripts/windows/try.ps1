@@ -17,6 +17,8 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr window);
     [DllImport("user32.dll")] public static extern bool CloseClipboard();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
 }
 "@
 function Check($name, $ok, $detail = "") {
@@ -89,6 +91,27 @@ Get-Content "$Out\heard.json" -Encoding utf8
 
 $front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -PassThru
 Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
+
+function Check-Waiting($why) {
+    $waiting = Wait-For 30 { [System.Windows.Forms.Clipboard]::GetText() -match "Thursday" }
+    Check "It stops $why and keeps the text" $waiting ([System.Windows.Forms.Clipboard]::GetText())
+    Check "Clipboard history leaves that text out" ([System.Windows.Forms.Clipboard]::GetDataObject().GetDataPresent("CanIncludeInClipboardHistory"))
+    Start-Sleep 1
+    Check "It types nothing by itself" ((Box) -notmatch "Thursday") (Box)
+}
+$short = Start-Process $exe -ArgumentList "--at-start", "--longest-recording", "3", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
+Start-Sleep 5
+[System.Windows.Forms.Clipboard]::SetText("my own copied text")
+Press-Talk
+Check-Waiting "at the time limit"
+Start-Sleep 1
+[System.Windows.Forms.Clipboard]::SetText("my own copied text")
+Press-Talk; Start-Sleep -Milliseconds 700
+[Hands]::PostMessage([Hands]::FindWindow("MurmurMain", $null), 0x2B1, [IntPtr]7, [IntPtr]::Zero) | Out-Null
+Check-Waiting "when the screen locks"
+Stop-Process $short.Id
+$short.WaitForExit()
+
 $murmur = Start-Process $exe -ArgumentList "--at-start", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
 Start-Sleep 5
 $murmur.Refresh()

@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var startedByThisPress = false
     private var startsAgain = false
     private var hideLater: Task<Void, Never>?
+    private var stopLater: Task<Void, Never>?
     private var last: (samples: [Float], heard: String, wrote: String)?
     private static let holdToTalk: TimeInterval = 0.6
 
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         watcher.pressed = { [weak self] in self?.keyPressed() }
         watcher.released = { [weak self] held in self?.keyReleased(held: held) }
         watcher.usedAsShortcut = { [weak self] in self?.cancelIfJustStarted() }
+        stopWhenLocked()
         Task { await prepare() }
         Task { [store] in
             while !Task.isCancelled {
@@ -103,6 +105,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return .terminateLater
     }
 
+    private func stopWhenLocked() {
+        let own = NSWorkspace.shared.notificationCenter
+        let away: [(NotificationCenter, Notification.Name)] = [
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
+            (own, NSWorkspace.sessionDidResignActiveNotification), (own, NSWorkspace.willSleepNotification),
+        ]
+        for (center, name) in away {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopByItself() }
+            }
+        }
+    }
+
+    /// Nobody asked for the text now, so it waits on the clipboard instead of going into whatever is in front.
+    private func stopByItself() {
+        startsAgain = false
+        Task { await finish(pastes: false) }
+    }
+
     private func keyPressed() {
         switch phase {
         case .idle:
@@ -127,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         startsAgain = false
         guard startedByThisPress, phase == .recording else { return }
         phase = .finishing
+        stopLater?.cancel()
         hide()
         Task {
             _ = await starting?.value
@@ -138,6 +160,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func begin() {
         phase = .recording
         hideLater?.cancel()
+        stopLater?.cancel()
+        stopLater = Task {
+            try? await Task.sleep(for: .seconds(longestRecording))
+            if !Task.isCancelled { stopByItself() }
+        }
         pill.reset()
         pill.state = .listening
         showPill()
@@ -152,14 +179,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         Task {
             guard await starting?.value == false else { return }
+            stopLater?.cancel()
             phase = .idle
             showBriefly(.message("No microphone. Check Privacy settings."), for: 4)
         }
     }
 
-    private func finish() async {
+    private func finish(pastes: Bool = true) async {
         guard phase == .recording else { return }
         phase = .finishing
+        stopLater?.cancel()
         defer {
             phase = .idle
             if startsAgain {
@@ -172,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let tail = TailWatcher(least: store.tail)
         let stoppedAt = await recorder.soFar().count
         let limit = Date().addingTimeInterval(tail.most + 1)
-        while !tail.isDone(samples: await recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
+        while pastes, !tail.isDone(samples: await recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()
@@ -184,6 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             last = (samples, heard.text, text)
             let clip = keep(samples, heard: heard.text, wrote: text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
+            guard pastes else {
+                Paster.leave(text)
+                return showBriefly(.notPasted, for: 60)
+            }
             await write(text, clip: clip)
         } catch {
             _ = keep(samples, heard: "", wrote: "")
@@ -256,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(withTitle: "Words and settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Save last dictation as a mistake", action: #selector(saveMistake), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Record test sentences…", action: #selector(openVoiceTest), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show saved recordings", action: #selector(showRecordings), keyEquivalent: "").target = self
         if store.updates.isOn {
             menu.addItem(withTitle: "Check for updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         }
@@ -277,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showBriefly(.message("That could not be saved"), for: 3)
         }
     }
+
+    @objc private func showRecordings() { NSWorkspace.shared.open(Store.folder) }
 
     @objc private func checkForUpdates() {
         NSApp.activate()

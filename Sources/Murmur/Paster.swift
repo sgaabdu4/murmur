@@ -11,12 +11,15 @@ enum Paster {
             for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
             return copy
         }
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return leave(text, on: board) }
+        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else {
+            leave(text)
+            return false
+        }
         await modifiersReleased()
         let offer = Offer(text)
         let item = NSPasteboardItem()
         item.setDataProvider(offer, forTypes: [.string])
-        item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        item.setString("", forType: notForHistory)
         board.clearContents()
         board.writeObjects([item])
         let mine = board.changeCount
@@ -36,13 +39,18 @@ enum Paster {
             putBack(saved, on: board, unlessChangedFrom: mine)
             return true
         }
-        return leave(text, on: board)
+        leave(text)
+        return false
     }
 
-    private static func leave(_ text: String, on board: NSPasteboard) -> Bool {
+    private static let notForHistory = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+
+    /// It can be a password, so clipboard history apps are asked not to keep it.
+    static func leave(_ text: String) {
+        let board = NSPasteboard.general
         board.clearContents()
         board.setString(text, forType: .string)
-        return false
+        board.setString("", forType: notForHistory)
     }
 
     private static func putBack(_ saved: [NSPasteboardItem], on board: NSPasteboard, unlessChangedFrom mine: Int) {
