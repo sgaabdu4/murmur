@@ -67,7 +67,8 @@ Picture "0-blocked"
 [IO.File]::WriteAllText($hosts, $open)
 ipconfig /flushdns | Out-Null
 $button = Settings-Parts | Where-Object { $_.Current.Name -eq "Try again" } | Select-Object -First 1
-$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+$place = $button.Current.BoundingRectangle
+Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
 $seen = @{}
 $arrived = Wait-For 180 { $now = Notice; if ($now -match "(\d+) of 421") { $seen[$Matches[1]] = 1 }; (Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now }
 Check "Try again downloads the model" $arrived (Notice)
