@@ -24,10 +24,16 @@ read -r -s -p "Password you gave the .p12: " password; echo
 subject="$(/usr/bin/openssl pkcs12 -in "$certificate" -nokeys -clcerts -passin stdin 2>/dev/null <<<"$password" | /usr/bin/openssl x509 -noout -subject 2>/dev/null || true)"
 [[ "$subject" == *"Developer ID Application"* ]] || { echo "That password did not open it, or it is not a Developer ID Application certificate."; exit 1; }
 /usr/bin/openssl pkcs12 -in "$certificate" -nocerts -nodes -passin stdin 2>/dev/null <<<"$password" | grep "PRIVATE KEY" >/dev/null || { echo "The .p12 has no private key in it. Export it from My Certificates."; exit 1; }
-read -r -p "Issuer ID: " issuer
-
-echo "Checking the Apple key"
-xcrun notarytool history --key "$notary" --key-id "$key_id" --issuer "$issuer" >/dev/null
+echo "The Issuer ID is on https://appstoreconnect.apple.com/access/integrations/api, above the list of keys."
+echo "It looks like 12345678-abcd-1234-abcd-1234567890ab."
+while true; do
+  read -r -p "Issuer ID: " issuer
+  issuer="${issuer//[[:space:]]/}"
+  if [[ ! "$issuer" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then echo "That is not an Issuer ID. Try again."; continue; fi
+  echo "Checking the Apple key"
+  xcrun notarytool history --key "$notary" --key-id "$key_id" --issuer "$issuer" >/dev/null && break
+  echo "Apple did not accept that. Check the Issuer ID and try again, or press Control C to stop."
+done
 
 "$tools/generate_keys" --account murmur >/dev/null
 public="$("$tools/generate_keys" --account murmur -p)"
