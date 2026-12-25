@@ -28,6 +28,7 @@ function Wait-For($seconds, [scriptblock]$until) {
     $false
 }
 function Box { try { [IO.File]::ReadAllText("$Out\box.txt") } catch { "" } }
+function Notes { (Get-ChildItem "$data\last-day\*.json" -ErrorAction Ignore | ForEach-Object { try { [IO.File]::ReadAllText($_.FullName) } catch { "" } }) -join "`n" }
 function Picture($name) {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
@@ -53,12 +54,12 @@ $took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", 
 Check "It downloads the model and reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
 Get-Content "$Out\heard.json" -Encoding utf8
 
-$front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -WindowStyle Hidden -PassThru
+$front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -PassThru
 Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
 $murmur = Start-Process $exe -ArgumentList "--at-start", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
 Start-Sleep 5
 $murmur.Refresh()
-Check "It keeps running" (-not $murmur.HasExited) ("{0:n0} MB with the model loaded" -f ($murmur.WorkingSet64 / 1MB))
+Check "It keeps running" (-not $murmur.HasExited) ("{0:n0} MB in use, {1:n0} MB of its own" -f ($murmur.WorkingSet64 / 1MB), ($murmur.PrivateMemorySize64 / 1MB))
 $middle = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Click ($middle.Width / 2) ($middle.Height / 2)
 [System.Windows.Forms.Clipboard]::SetText("my own copied text")
@@ -66,18 +67,21 @@ Click ($middle.Width / 2) ($middle.Height / 2)
 Press-Talk
 Start-Sleep -Milliseconds 700
 Picture "1-listening"
+$murmur.Refresh()
+Check "It survives the key press" (-not $murmur.HasExited) ("stopped with {0}" -f $murmur.ExitCode)
 Press-Talk
 $from = Get-Date
 Check "It types what was said" (Wait-For 30 { (Box) -match "Thursday" }) ("'{0}' after {1:n1} seconds" -f (Box), ((Get-Date) - $from).TotalSeconds)
 Start-Sleep 1
+Picture "2-typed"
 Check "The copied text is put back" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text") ([System.Windows.Forms.Clipboard]::GetText())
 
 Start-Sleep 3
 $first = Box
 [IO.File]::WriteAllText("$Out\edit.txt", $first.Replace("Thursday", "Thirzday"))
-$learned = Wait-For 15 { (Get-Content "$data\last-day\*.json" -Raw -ErrorAction Ignore) -match "Thirzday" }
+$learned = Wait-For 15 { (Notes) -match "Thirzday" }
 Check "It notices a word being fixed" $learned
-Picture "2-after-a-fix"
+Picture "3-after-a-fix"
 
 $long = Box
 Press-Talk; Start-Sleep -Milliseconds 400; Press-Talk
@@ -94,7 +98,7 @@ Check "Right Ctrl with another key does not dictate" ((Box) -eq $before)
 
 Start-Process $exe
 Start-Sleep 3
-Picture "3-settings"
+Picture "4-settings"
 Check "Opening it twice keeps one copy" (@(Get-Process Murmur).Count -eq 1)
 
 $murmur.Refresh(); $busy = $murmur.TotalProcessorTime.TotalMilliseconds

@@ -62,7 +62,7 @@ final class Store {
 
     func openSettings() {
         settings {
-            mw_settings_show($0) { edit, text, number in
+            mw_settings_show($0) { @Sendable edit, text, number in
                 let kind = edit.rawValue, text = text.map { String(cString: $0) } ?? ""
                 Task { @Screen in App.shared.store.edited(kind, text, number) }
             }

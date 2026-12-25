@@ -24,22 +24,22 @@ final class App {
     private static let holdToTalk = 0.6
 
     func start() {
-        mw_pill_create { button in
+        mw_pill_create { @Sendable button in
             let kind = button.rawValue
             Task { @Screen in App.shared.clicked(kind) }
         }
         if let version = Main.version, let key = Main.updateKey {
-            store.hasUpdates = mw_updates_start("https://github.com/sgaabdu4/murmur/releases/latest/download/appcast-windows.xml", key, version) {
+            store.hasUpdates = mw_updates_start("https://github.com/sgaabdu4/murmur/releases/latest/download/appcast-windows.xml", key, version) { @Sendable in
                 Task { @Screen in App.shared.quit() }
             }
         }
-        mw_tray_create(store.hasUpdates) { item in
+        mw_tray_create(store.hasUpdates) { @Sendable item in
             let kind = item.rawValue
             Task { @Screen in App.shared.chose(kind) }
         }
         store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
         learner.learned = { [weak self] fix in self?.showLearned(fix) }
-        mw_keys_start(store.choices.key) { event, held in
+        mw_keys_start(store.choices.key) { @Sendable event, held in
             let kind = event.rawValue
             Task { @Screen in App.shared.key(kind, held) }
         }
