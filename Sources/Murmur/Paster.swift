@@ -11,7 +11,7 @@ enum Paster {
             for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
             return copy
         }
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else {
+        guard AXIsProcessTrusted() else {
             leave(text)
             return false
         }
