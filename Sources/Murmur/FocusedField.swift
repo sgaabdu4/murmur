@@ -7,7 +7,7 @@ struct FocusedField {
     private static let longest = 20_000
 
     static func focused() -> FocusedField? {
-        guard !IsSecureEventInputEnabled(), let front = frontProcess else { return nil }
+        guard let front = frontProcess else { return nil }
         let root = AXUIElementCreateApplication(front)
         AXUIElementSetMessagingTimeout(root, 0.25)
         var value: CFTypeRef?
@@ -40,7 +40,8 @@ struct FocusedField {
         return AXUIElementCopyAttributeValue(root, kAXRoleAttribute as CFString, &value) == .cannotComplete
     }
 
-    static var isPassword: Bool { IsSecureEventInputEnabled() }
+    /// Some apps leave password protection on by mistake, so it only counts when the field itself is not known to be an ordinary one.
+    static var isPassword: Bool { IsSecureEventInputEnabled() && focused() == nil }
 
     private func read(_ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
@@ -48,7 +49,6 @@ struct FocusedField {
     }
 
     var text: String? {
-        guard !IsSecureEventInputEnabled() else { return nil }
         if let count = read(kAXNumberOfCharactersAttribute) as? Int, count > Self.longest { return nil }
         guard let text = read(kAXValueAttribute) as? String, text.utf16.count <= Self.longest else { return nil }
         return text
