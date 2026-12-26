@@ -130,6 +130,9 @@ public struct WordBook: Codable, Equatable, Sendable {
     /// "A hard edge" is a thing. "An issue in hard edge" and "a hard edge issue" can only be about a name.
     private static func standsAsName(_ span: ArraySlice<Token>, in tokens: [Token], for name: String) -> Bool {
         let parts = name.lowercased().split(separator: " ")
+        if span.count == 2, parts.count == 1, span.allSatisfy({ $0.word.first?.isUppercase == true }), span.first!.key.count >= 4, parts[0].hasPrefix(span.first!.key) {
+            return span.startIndex > 0 && !["the", "a", "an"].contains(tokens[span.startIndex - 1].key)
+        }
         guard span.count > 1, parts.count == span.count, let first = parts.first, first == span.first!.key else { return false }
         if name.split(separator: " ").allSatisfy({ $0.first?.isUppercase == true }), span.allSatisfy({ $0.word.first?.isUppercase == true }) { return true }
         let next = span.last!.after.isEmpty && span.endIndex < tokens.count ? tokens[span.endIndex].key : ""
@@ -137,7 +140,9 @@ public struct WordBook: Codable, Equatable, Sendable {
         let opens = span.startIndex == 0 || !tokens[span.startIndex - 1].after.isEmpty || ["that", "and", "but", "because", "so", "if", "when"].contains(tokens[span.startIndex - 1].key)
         if opens, ["is", "has", "was", "needs", "should", "does", "doesn't", "will", "can"].contains(next) { return true }
         guard span.startIndex > 0, tokens[span.startIndex - 1].after.isEmpty else { return false }
-        return ["in", "on", "for", "to", "from", "with", "about", "using"].contains(tokens[span.startIndex - 1].key)
+        let before = tokens[span.startIndex - 1].key
+        if ["make", "makes", "keep", "want", "need", "get"].contains(before), ["to", "strict", "stricter", "fast", "faster", "better", "super", "more", "as"].contains(next) { return true }
+        return ["in", "on", "for", "to", "from", "with", "about", "using"].contains(before)
     }
 
     /// "Harden" and "hardened" for Hard Eng.
@@ -252,7 +257,9 @@ public struct WordBook: Codable, Equatable, Sendable {
         return String(s)
     }
 
-    private func consonants(_ sound: String) -> String {
+    private func consonants(_ sound: String) -> String { Self.consonants(sound) }
+
+    static func consonants(_ sound: String) -> String {
         sound.filter { !"aiu".contains($0) }.replacingOccurrences(of: "t", with: "d")
     }
 

@@ -47,7 +47,7 @@ public enum ChangeFinder {
                 let meant = new[toStart..<toEnd].map(\.word).joined(separator: " ")
                 let onlyCase = heard.lowercased() == meant.lowercased()
                 let startsSentence = from.lowerBound == 0 || old[from.lowerBound - 1].endsSentence
-                let similar = likeness(lettersOnly(heard), lettersOnly(meant)) >= closeEnough
+                let similar = likeness(lettersOnly(heard), lettersOnly(meant)) >= closeEnough || soundsAlike(heard, meant)
                 // "From Kunafa to Kunafa" with only one changed says nothing about the word itself.
                 let staysElsewhere = from.count == 1 && kept.contains(old[from.lowerBound].key)
                 if similar, !staysElsewhere, !(onlyCase && (startsSentence || meant == meant.lowercased())) {
@@ -61,6 +61,18 @@ public enum ChangeFinder {
             last = pair
         }
         return found
+    }
+
+    /// "Right and" and "writing" share few letters but nearly the same consonants.
+    private static func soundsAlike(_ heard: String, _ meant: String) -> Bool {
+        func shape(_ text: String) -> String {
+            let words = text.lowercased().split(separator: " ").map { word in
+                (word.hasPrefix("wr") ? String(word.dropFirst()) : String(word)).replacingOccurrences(of: "ght", with: "t")
+            }
+            return WordBook.consonants(Sayings.sound(words.joined()))
+        }
+        let a = shape(heard), b = shape(meant)
+        return min(a.count, b.count) >= 3 && a.prefix(3) == b.prefix(3) && likeness(a, b) >= 0.6
     }
 
     private static func align(_ old: [String], _ new: [String]) -> [(Int, Int)] {
