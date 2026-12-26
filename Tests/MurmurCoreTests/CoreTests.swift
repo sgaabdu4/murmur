@@ -406,6 +406,8 @@ func otherPeopleKeepTheirNames(_ text: String, _ heard: String, _ meant: String,
 @Test(arguments: [
     ("Is it a hard edge issue that needs fixing?", "Is it a Hard Eng issue that needs fixing?"),
     ("Create an issue in hard edge.", "Create an issue in Hard Eng."),
+    ("Remember our hard edge is strict.", "Remember our Hard Eng is strict."),
+    ("Look at the repos that use hard edge.", "Look at the repos that use Hard Eng."),
     ("The table has a hard edge.", "The table has a hard edge."),
     ("Give the box a hard edge and a soft shadow.", "Give the box a hard edge and a soft shadow."),
     ("Is it a hard edge to cut?", "Is it a hard edge to cut?"),
@@ -464,10 +466,26 @@ func aNameWrittenWithCapitalsIsAName(_ text: String, _ wanted: String) {
     ("Is there any way that Hardinge can check?", "Is there any way that Hard Eng can check?"),
     ("Ask Hardy about it.", "Ask Hardy about it."),
     ("I spoke with Harding today.", "I spoke with Harding today."),
+    ("Why can't we update to Hardens now?", "Why can't we update to Hard Eng now?"),
+    ("Hardened steel is strong.", "Hardened steel is strong."),
+    ("Why can't we update to hardens now?", "Why can't we update to Hard Eng now?"),
+    ("Harden should always enforce that.", "Hard Eng should always enforce that."),
+    ("Harden the server first.", "Harden the server first."),
+    ("Paint that is left out hardens quickly.", "Paint that is left out hardens quickly."),
+    ("Add an issue in Hoden regarding it.", "Add an issue in Hard Eng regarding it."),
+    ("I saw James Harden today.", "I saw James Harden today."),
+    ("Add an issue in Hodensh regarding it.", "Add an issue in Hard Eng regarding it."),
+    ("I met Hoffman in London.", "I met Hoffman in London."),
+    ("Hard and should always enforce that.", "Hard Eng should always enforce that."),
+    ("The work is hard and should always be fair.", "The work is hard and should always be fair."),
+    ("Hard and soft edges are fine.", "Hard and soft edges are fine."),
+    ("Okay, Ross Desk then.", "Okay, RustDesk then."),
+    ("Put it on the Oak Desk then.", "Put it on the Oak Desk then."),
+    ("The rusty desk is old.", "The rusty desk is old."),
 ])
 func listedNamesAreFoundWhereANameFits(_ text: String, _ wanted: String) {
-    let everyday: Set = ["harden", "hardened", "hardware", "hardy", "harding", "trevor"]
-    let book = WordBook(words: ["Hard Eng", "Tavrin"])
+    let everyday: Set = ["harden", "hardened", "hardware", "hardy", "harding", "trevor", "hardens", "ross", "desk", "oak", "rusty"]
+    let book = WordBook(words: ["Hard Eng", "Tavrin", "RustDesk"])
     #expect(book.apply(to: text, isEverydayWord: { everyday.contains($0) }) == wanted)
 }
 
