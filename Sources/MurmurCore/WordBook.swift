@@ -131,10 +131,26 @@ public struct WordBook: Codable, Equatable, Sendable {
     private static func standsAsName(_ span: ArraySlice<Token>, in tokens: [Token], for name: String) -> Bool {
         let parts = name.lowercased().split(separator: " ")
         guard span.count > 1, parts.count == span.count, let first = parts.first, first == span.first!.key else { return false }
+        if name.split(separator: " ").allSatisfy({ $0.first?.isUppercase == true }), span.allSatisfy({ $0.word.first?.isUppercase == true }) { return true }
         let next = span.last!.after.isEmpty && span.endIndex < tokens.count ? tokens[span.endIndex].key : ""
         if ["issue", "issues", "repo", "repos", "project", "rule", "rules", "check", "checks", "update"].contains(next) { return true }
+        let opens = span.startIndex == 0 || !tokens[span.startIndex - 1].after.isEmpty || ["that", "and", "but", "because", "so", "if", "when"].contains(tokens[span.startIndex - 1].key)
+        if opens, ["is", "has", "was", "needs", "should", "does", "doesn't", "will", "can"].contains(next) { return true }
         guard span.startIndex > 0, tokens[span.startIndex - 1].after.isEmpty else { return false }
         return ["in", "on", "for", "to", "from", "with", "about", "using"].contains(tokens[span.startIndex - 1].key)
+    }
+
+    /// "Harden" and "hardened" for Hard Eng.
+    private static func isRunTogether(_ heard: String, _ name: String) -> Bool {
+        name.count >= 7 && heard.hasPrefix(name.dropLast()) && heard.count <= name.count + 1
+    }
+
+    private static func isUsedAsName(_ span: ArraySlice<Token>, in tokens: [Token]) -> Bool {
+        guard span.startIndex > 0, tokens[span.startIndex - 1].after.isEmpty else { return false }
+        let before = tokens[span.startIndex - 1].key
+        let next = span.last!.after.isEmpty && span.endIndex < tokens.count ? tokens[span.endIndex].key : ""
+        if ["our", "my"].contains(before) { return ["is", "was", "has", "should", "needs", "repo", "repos", "project", "folder", "rules", "checks", "stuff"].contains(next) }
+        return ["the", "every", "all"].contains(before) && ["repo", "repos", "project", "folder", "stuff"].contains(next)
     }
 
     private func swapFixes(_ tokens: [Token]) -> [Token] {
@@ -202,10 +218,16 @@ public struct WordBook: Codable, Equatable, Sendable {
                 }
             }
             if isEverydayWord(last.lowercased()) {
+                if let name = keys.first(where: { Self.isRunTogether(heard, $0.key) && $0.word.contains(" ") }), Self.isUsedAsName(span, in: tokens) { return name.word + ending }
                 guard followsName, isCapital, sound.count >= 5 else { return nil }
                 return keys.first { $0.sound.count == sound.count && likeness($0.sound, sound) >= 0.8 }.map { $0.word + ending }
             }
+            if Self.isUsedAsName(span, in: tokens), let name = keys.first(where: { $0.word.contains(" ") && heard.hasPrefix($0.key.prefix(4)) && likeness($0.key, heard) >= 0.6 }) { return name.word + ending }
             let keys = keys.filter { !OtherNames.isSomeoneElse(last, than: $0.word) }
+            let shape = consonants(sound)
+            if isCapital, shape.count >= 3, let name = keys.first(where: { consonants($0.sound) == shape && $0.sound.first == sound.first && likeness($0.sound, sound) >= 0.6 }) {
+                return name.word + ending
+            }
             let stem = Self.stem(sound)
             if stem.count >= 6, let name = keys.first(where: { likeness(Self.stem($0.sound), stem) >= 0.83 }) { return name.word + ending }
             return keys.map { ($0.word, heard.count >= 5 ? max(likeness($0.key, heard), likeness($0.sound, sound)) : likeness($0.sound, sound)) }
