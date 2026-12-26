@@ -403,10 +403,42 @@ func otherPeopleKeepTheirNames(_ text: String, _ heard: String, _ meant: String,
     ("The table has a hard edge.", "The table has a hard edge."),
     ("Give the box a hard edge and a soft shadow.", "Give the box a hard edge and a soft shadow."),
     ("Is it a hard edge to cut?", "Is it a hard edge to cut?"),
+    ("Yes, of course, hard edge is hard for a reason.", "Yes, of course, Hard Eng is hard for a reason."),
+    ("The hard edge is sharp.", "The hard edge is sharp."),
+    ("This hard edge should be softer.", "This hard edge should be softer."),
 ])
 func everydayWordsBecomeANameOnlyWhereANameFits(_ text: String, _ wanted: String) {
     let book = WordBook(words: ["Hard Eng"])
     #expect(book.apply(to: text, soundsLike: [.init(heard: "hard edge", meant: "Hard Eng")], isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("Remember, Hard Engine is a harness.", "Remember, Hard Eng is a harness."),
+    ("Hard engine parts are here.", "Hard engine parts are here."),
+    ("The hard engine is loud.", "The hard engine is loud."),
+])
+func aNameWrittenWithCapitalsIsAName(_ text: String, _ wanted: String) {
+    let book = WordBook(words: ["Hard Eng"])
+    #expect(book.apply(to: text, soundsLike: [.init(heard: "Hard Engine", meant: "Hard Eng")], isEverydayWord: { _ in true }) == wanted)
+}
+
+@Test(arguments: [
+    ("Remember our harden is strict.", "Remember our Hard Eng is strict."),
+    ("There's also the hardened folder.", "There's also the Hard Eng folder."),
+    ("We need to harden the server.", "We need to harden the server."),
+    ("Make sure that every hardened stuff is done.", "Make sure that every Hard Eng stuff is done."),
+    ("Our hard-densed checks should enforce that.", "Our Hard Eng checks should enforce that."),
+    ("Our hardware checks should pass.", "Our hardware checks should pass."),
+    ("The hardened steel is strong.", "The hardened steel is strong."),
+    ("Our hardened server is up.", "Our hardened server is up."),
+    ("Can you open Tovron's laptop?", "Can you open Tavrin's laptop?"),
+    ("I met Tavish today.", "I met Tavish today."),
+    ("I met Trevor today.", "I met Trevor today."),
+])
+func listedNamesAreFoundWhereANameFits(_ text: String, _ wanted: String) {
+    let everyday: Set = ["harden", "hardened", "hardware", "trevor"]
+    let book = WordBook(words: ["Hard Eng", "Tavrin"])
+    #expect(book.apply(to: text, isEverydayWord: { everyday.contains($0) }) == wanted)
 }
 
 /// Mistakes that were fixed. Each stays here for good.
