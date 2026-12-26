@@ -50,7 +50,6 @@ There is nothing to train and no list to fill in. If it learned something you di
 - **Knows Claude from cloud.** It uses the words around it to pick the right one.
 - **Uses British spelling.** Colour, organise, centre.
 - **Writes Muslim sayings in Arabic.** "Alhamdulillah" becomes الحمد لله.
-- **Has a Medical choice on the Mac.** A bigger speech model that gets more medical words right. Choose it under **Speech model** in settings. It is a 4.3 GB download and a little slower.
 - **Gives the same answer every time.** The same recording always gives the same text.
 
 ## Private and light
@@ -99,7 +98,6 @@ To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench 
 ## Thanks to
 
 - [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
-- [Cohere Transcribe 2.0](https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml), the Medical speech model (Apache 2.0).
 - [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model and the name checker (CC BY 4.0)
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
 - [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows

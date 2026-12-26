@@ -97,6 +97,7 @@ public struct WordBook: Codable, Equatable, Sendable {
         var lines = Line.split(knowsClaude ? ClaudeOrCloud.nameFiles(text) : text)
         for i in lines.indices {
             if knowsClaude { ClaudeOrCloud.fix(&lines[i].tokens) }
+            lines[i].tokens = swapAddresses(lines[i].tokens)
             lines[i].tokens = swapWords(lines[i].tokens, isEverydayWord: isEverydayWord)
             lines[i].tokens = Sayings.write(lines[i].tokens, isEverydayWord: isEverydayWord)
             lines[i].tokens = swapSoundsLike(lines[i].tokens, soundsLike, isEverydayWord: isEverydayWord)
@@ -166,6 +167,36 @@ public struct WordBook: Codable, Equatable, Sendable {
             && first.first == opening.first && likeness(first, opening) >= 0.5
     }
 
+    /// "Greed motion" for Green Motion.
+    private static func sharesAPart(_ first: String, _ second: String, with name: String) -> Bool {
+        let parts = name.lowercased().split(separator: " ").map(String.init)
+        guard parts.count == 2 else { return false }
+        let isNear = { (heard: String, part: String) in
+            heard.first == part.first && !heard.hasPrefix(part) && !part.hasPrefix(heard) && likeness(heard, part) >= 0.75
+        }
+        return (second == parts[1] && second.count >= 5 && isNear(first, parts[0])) || (first == parts[0] && first.count >= 5 && isNear(second, parts[1]))
+    }
+
+    /// "sam@greedmotion.com" for Green Motion.
+    private func swapAddresses(_ tokens: [Token]) -> [Token] {
+        let names = words.map { (key: lettersOnly($0), parts: $0.lowercased().split(separator: " ").map { lettersOnly(String($0)) }) }.filter { $0.key.count >= 8 }
+        guard !names.isEmpty else { return tokens }
+        return tokens.map { token in
+            let start = token.word.lastIndex(of: "@").map { token.word.index(after: $0) } ?? token.word.startIndex
+            let site = token.word[start...]
+            guard let dot = site.firstIndex(of: "."), site.index(after: dot) < site.endIndex else { return token }
+            let heard = String(site[..<dot])
+            guard heard.count >= 8, heard.allSatisfy(\.isLetter), !names.contains(where: { $0.key == heard }) else { return token }
+            let meant = names.first { name in
+                guard heard.first == name.key.first, !heard.hasPrefix(name.key), !name.key.hasPrefix(heard) else { return false }
+                let sharesEnd = name.parts.count == 2 && name.parts[1].count >= 5 && heard.hasSuffix(name.parts[1])
+                return likeness(heard, name.key) >= (sharesEnd ? 0.6 : 0.85)
+            }
+            guard let meant else { return token }
+            return Token(before: token.before, word: token.word[..<start] + meant.key + site[dot...], after: token.after)
+        }
+    }
+
     /// "Hard and should always check" for Hard Eng. No sentence opens with a describing word, "and", then "should".
     private static func endsInAnd(_ span: ArraySlice<Token>, in tokens: [Token], for name: String) -> Bool {
         let parts = name.lowercased().split(separator: " ")
@@ -228,6 +259,7 @@ public struct WordBook: Codable, Equatable, Sendable {
                 return stem.count < 5 ? nil : keys.first { Self.stem($0.sound) == stem }.map { $0.word + ending }
             }
             if let name = keys.first(where: { Self.isJoinedName($0.word, heardAs: span.dropLast().map(\.word) + [last]) }) { return name.word + ending }
+            if span.count == 2, let name = keys.first(where: { Self.sharesAPart(span.first!.key, last.lowercased(), with: $0.word) }) { return name.word + ending }
             if ending.isEmpty, let name = keys.first(where: { Self.endsInAnd(span, in: tokens, for: $0.word) }) { return name.word }
             let areCapitals = span.allSatisfy { $0.word.first?.isUppercase == true }
             if span.count == 2, areCapitals, !(isEverydayWord(span.first!.key) && isEverydayWord(last.lowercased())) {
