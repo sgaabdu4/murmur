@@ -464,10 +464,21 @@ func aNameWrittenWithCapitalsIsAName(_ text: String, _ wanted: String) {
     ("Is there any way that Hardinge can check?", "Is there any way that Hard Eng can check?"),
     ("Ask Hardy about it.", "Ask Hardy about it."),
     ("I spoke with Harding today.", "I spoke with Harding today."),
+    ("Why can't we update to Hardens now?", "Why can't we update to Hard Eng now?"),
+    ("Hardened steel is strong.", "Hardened steel is strong."),
+    ("I saw James Harden today.", "I saw James Harden today."),
+    ("Add an issue in Hodensh regarding it.", "Add an issue in Hard Eng regarding it."),
+    ("I met Hoffman in London.", "I met Hoffman in London."),
+    ("Hard and should always enforce that.", "Hard Eng should always enforce that."),
+    ("The work is hard and should always be fair.", "The work is hard and should always be fair."),
+    ("Hard and soft edges are fine.", "Hard and soft edges are fine."),
+    ("Okay, Ross Desk then.", "Okay, RustDesk then."),
+    ("Put it on the Oak Desk then.", "Put it on the Oak Desk then."),
+    ("The rusty desk is old.", "The rusty desk is old."),
 ])
 func listedNamesAreFoundWhereANameFits(_ text: String, _ wanted: String) {
-    let everyday: Set = ["harden", "hardened", "hardware", "hardy", "harding", "trevor"]
-    let book = WordBook(words: ["Hard Eng", "Tavrin"])
+    let everyday: Set = ["harden", "hardened", "hardware", "hardy", "harding", "trevor", "hardens", "ross", "desk", "oak", "rusty"]
+    let book = WordBook(words: ["Hard Eng", "Tavrin", "RustDesk"])
     #expect(book.apply(to: text, isEverydayWord: { everyday.contains($0) }) == wanted)
 }
 
