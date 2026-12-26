@@ -31,6 +31,18 @@ public actor Transcriber {
         if !words.isEmpty { _ = try? await nameChecker(for: words) }
     }
 
+    /// The model in use keeps working until the new one is ready.
+    public func change(to new: Ears) async throws {
+        guard new != ears else { return }
+        let loaded = try await Listener.open(new, tuning: .best(for: new), progress: nil)
+        _ = try? await loading?.value
+        let old = manager
+        (manager, ears, tuning) = (loaded, new, .best(for: new))
+        checker = nil
+        await old?.close()
+        sleepLater()
+    }
+
     private func ready(progress: (@Sendable (Double) -> Void)? = nil) async throws -> Listener {
         idle?.cancel()
         if let manager { return manager }
@@ -41,10 +53,11 @@ public actor Transcriber {
         let loaded: Listener
         do {
             loaded = try await task.value
-        } catch where ears != .parakeet && (ears.isDownloaded || Ears.parakeet.isDownloaded) {
-            ears = .parakeet
-            tuning = .best(for: .parakeet)
-            loaded = try await Listener.open(.parakeet, tuning: tuning, progress: progress)
+        } catch {
+            guard let spare = ears.spares.first(where: { $0.isDownloaded || ears.isDownloaded }) else { throw error }
+            loaded = try await Listener.open(spare, tuning: .best(for: spare), progress: progress)
+            ears = spare
+            tuning = .best(for: spare)
         }
         manager = loaded
         sleepLater()
@@ -54,7 +67,7 @@ public actor Transcriber {
     public func transcribe(_ samples: [Float], words: [String] = []) async throws -> Heard {
         let manager = try await ready()
         defer { sleepLater() }
-        let listening = Listening(quietAround: tuning.quietAround, ignoresNoise: ears == .cohere)
+        let listening = Listening(quietAround: tuning.quietAround, ignoresNoise: ears != .parakeet)
         guard let answer = try await listening.hear(samples, write: { Result(asr: try await manager.write($0)) }) else { return Heard(text: "") }
         secondLooks += answer.secondLooks
         return Heard(text: answer.text, soundsLike: await checkNames(answer.main.asr, in: answer.sound, words: words))

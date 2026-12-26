@@ -81,9 +81,9 @@ enum Sayings {
             i = used
         }
         while i < tokens.count {
-            if isMisheardInshallah(tokens, at: i) {
-                result.append(Token(before: tokens[i].before, word: "إن شاء الله", after: tokens[i + 1].after))
-                i += 2
+            if let used = misheardInshallah(tokens, at: i) {
+                result.append(Token(before: tokens[i].before, word: "إن شاء الله", after: tokens[i + used - 1].after))
+                i += used
                 continue
             }
             if let (arabic, used) = match(tokens, at: i, isEverydayWord: isEverydayWord), !(arabic == "آمين" && used > 1) {
@@ -104,9 +104,16 @@ enum Sayings {
         return consonants.wholeMatch(of: /s+l+ml*km*p+/) == nil ? nil : end + 1
     }
 
-    private static func isMisheardInshallah(_ tokens: [Token], at i: Int) -> Bool {
-        guard i + 2 < tokens.count, tokens[i].key == "in", tokens[i + 1].key == "shallow" else { return false }
-        return ["i", "we", "it", "you", "he", "she", "they", "i'll", "we'll", "it'll"].contains(tokens[i + 2].key)
+    private static func misheardInshallah(_ tokens: [Token], at i: Int) -> Int? {
+        guard tokens[i].key == "in" else { return nil }
+        let next = tokens[(i + 1)...].prefix(3).map { lettersOnly($0.word) }
+        if next.first == "the" {
+            let rest = Array(next.dropFirst())
+            if let word = rest.first, ["shaallah", "shaaallah"].contains(word) { return 3 }
+            return rest.count == 2 && ["sha", "shaa", "share"].contains(rest[0]) && rest[1] == "allah" ? 4 : nil
+        }
+        guard next.count > 1, next[0] == "shallow" else { return nil }
+        return ["i", "we", "it", "you", "he", "she", "they", "i'll", "we'll", "it'll"].contains(tokens[i + 2].key) ? 2 : nil
     }
 
     private static func match(_ tokens: [Token], at i: Int, isEverydayWord: (String) -> Bool) -> (String, Int)? {

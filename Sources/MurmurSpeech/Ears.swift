@@ -3,7 +3,7 @@ import FluidAudio
 import Foundation
 
 public enum Ears: String, Sendable, CaseIterable {
-    case parakeet, cohere
+    case parakeet, cohere, medical
 
     public static func chosen(_ name: String?) -> Ears {
         name.flatMap(Ears.init) ?? .cohere
@@ -13,6 +13,15 @@ public enum Ears: String, Sendable, CaseIterable {
         switch self {
         case .parakeet: AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v2), version: .v2)
         case .cohere: Listener.hasCohere
+        case .medical: MedicalModel.isDownloaded
+        }
+    }
+
+    var spares: [Ears] {
+        switch self {
+        case .parakeet: []
+        case .cohere: [.parakeet]
+        case .medical: [.cohere, .parakeet]
         }
     }
 }
@@ -26,7 +35,7 @@ public struct Tuning: Sendable {
     public static func best(for ears: Ears) -> Tuning {
         switch ears {
         case .parakeet: Tuning(quietAround: 0.2, pullTowardsNames: 1, leastAlike: 0.5)
-        case .cohere: Tuning(quietAround: 0.1, pullTowardsNames: 1, leastAlike: 0.5)
+        case .cohere, .medical: Tuning(quietAround: 0.1, pullTowardsNames: 1, leastAlike: 0.5)
         }
     }
 }
@@ -36,6 +45,7 @@ enum Models {
     static let lock: Void = {
         var versions = [
             "FluidInference/cohere-transcribe-2.0-nano-coreml": "e7abe35295a4d6e7cea3d8c81655f7223f10b31f",
+            "FluidInference/cohere-transcribe-2.0-coreml": MedicalModel.revision,
             "FluidInference/parakeet-tdt-0.6b-v2-coreml": "ee09c569f73759e6d44c9bd16766f477b2b36d39",
         ]
         // An older copy has no version on it, and checking it needs the internet, which would turn names off for anyone offline.
@@ -54,6 +64,7 @@ struct Listener: Sendable {
         switch ears {
         case .parakeet: try await parakeet(progress: progress)
         case .cohere: try await cohere(tuning, progress: progress)
+        case .medical: try await medical(tuning, progress: progress)
         }
     }
 
@@ -95,6 +106,18 @@ struct Listener: Sendable {
             encoderDir: folder, decoderDir: folder, vocabDir: folder, model: .transcribe2Nano,
             decoderVariant: has(bigDecoder) ? .v5 : .v5Int8, computeUnits: .cpuAndNeuralEngine,
             wordTimestamps: true, alignmentComputeUnits: .cpuAndNeuralEngine)
+        return listener(models, tuning)
+    }
+
+    private static func medical(_ tuning: Tuning, progress: (@Sendable (Double) -> Void)?) async throws -> Listener {
+        try await MedicalModel.download { progress?($0) }
+        let models = try await CoherePipeline.loadModels(
+            encoderDir: MedicalModel.parts, decoderDir: MedicalModel.parts, vocabDir: MedicalModel.parts, model: .transcribe2,
+            decoderVariant: .v5, computeUnits: .cpuAndNeuralEngine, wordTimestamps: true, alignmentComputeUnits: .cpuAndNeuralEngine)
+        return listener(models, tuning)
+    }
+
+    private static func listener(_ models: CoherePipeline.LoadedModels, _ tuning: Tuning) -> Listener {
         let pipeline = CoherePipeline()
         return Listener(
             write: { audio in

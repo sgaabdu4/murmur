@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import MurmurCore
+import MurmurSpeech
 import Observation
 import ServiceManagement
 
@@ -52,6 +53,10 @@ final class Store {
     }
     enum Speech: Equatable { case downloading(Double), preparing, ready, failed }
     var speech = Speech.preparing
+    enum Medical: Equatable { case off, downloading(Double), preparing, on, failed(String) }
+    var medical = Medical.off
+    var hasMedicalFiles = MedicalModel.hasFiles
+    var useMedical: (Bool) -> Void = { _ in }
     var problem: String?
     var tryAgain: () -> Void = {}
     var updates = Updates()
