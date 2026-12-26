@@ -140,9 +140,10 @@ public struct WordBook: Codable, Equatable, Sendable {
         let opens = span.startIndex == 0 || !tokens[span.startIndex - 1].after.isEmpty || ["that", "and", "but", "because", "so", "if", "when"].contains(tokens[span.startIndex - 1].key)
         if opens, ["is", "has", "was", "needs", "should", "does", "doesn't", "will", "can"].contains(next) { return true }
         guard span.startIndex > 0, tokens[span.startIndex - 1].after.isEmpty else { return false }
+        if isUsedAsName(span, in: tokens) { return true }
         let before = tokens[span.startIndex - 1].key
         if ["make", "makes", "keep", "want", "need", "get"].contains(before), ["to", "strict", "stricter", "fast", "faster", "better", "super", "more", "as"].contains(next) { return true }
-        return ["in", "on", "for", "to", "from", "with", "about", "using"].contains(before)
+        return ["in", "on", "for", "to", "from", "with", "about", "using", "use", "uses"].contains(before)
     }
 
     /// "Harden" and "hardened" for Hard Eng.
@@ -153,7 +154,7 @@ public struct WordBook: Codable, Equatable, Sendable {
     /// "Hodensh" for Hard Eng. British speech drops the r.
     private static func opensAlike(_ heard: String, _ name: String) -> Bool {
         let (a, b) = (consonants(heard).filter { !"reoy".contains($0) }, consonants(name).filter { !"reoy".contains($0) })
-        return name.count >= 7 && abs(heard.count - name.count) <= 1 && a.count >= 3 && a.prefix(3) == b.prefix(3)
+        return name.count >= 7 && abs(heard.count - name.count) <= 2 && a.count >= 3 && a.prefix(3) == b.prefix(3)
     }
 
     /// "Ross Desk" for RustDesk.
@@ -173,6 +174,14 @@ public struct WordBook: Codable, Equatable, Sendable {
             span.startIndex == 0 || tokens[span.startIndex - 1].endsSentence
         else { return false }
         return ["should", "is", "has", "was", "will", "can", "needs"].contains(tokens[span.endIndex].key)
+    }
+
+    /// "Update to hardens" and "Harden should check" for Hard Eng. Neither leaves room for a doing word.
+    private static func cannotBeDoing(_ span: ArraySlice<Token>, in tokens: [Token]) -> Bool {
+        let before = span.startIndex > 0 ? tokens[span.startIndex - 1] : nil
+        if let before, before.after.isEmpty, before.key == "to" { return span.first!.key.hasSuffix("s") }
+        guard before?.endsSentence ?? true, span.last!.after.isEmpty, span.endIndex < tokens.count, !span.first!.key.hasSuffix("ed") else { return false }
+        return ["should", "is", "has", "needs", "does", "can", "will"].contains(tokens[span.endIndex].key)
     }
 
     private static func isUsedAsName(_ span: ArraySlice<Token>, in tokens: [Token]) -> Bool {
@@ -251,7 +260,7 @@ public struct WordBook: Codable, Equatable, Sendable {
             }
             let standsAlone = isCapital && isNameHere && before?.word.first?.isUppercase != true
             if isEverydayWord(last.lowercased()) {
-                if let name = keys.first(where: { Self.isRunTogether(heard, $0.key) && $0.word.contains(" ") }), standsAlone || Self.isUsedAsName(span, in: tokens) { return name.word + ending }
+                if let name = keys.first(where: { Self.isRunTogether(heard, $0.key) && $0.word.contains(" ") }), standsAlone || Self.isUsedAsName(span, in: tokens) || Self.cannotBeDoing(span, in: tokens) { return name.word + ending }
                 guard followsName, isCapital, sound.count >= 5 else { return nil }
                 return keys.first { $0.sound.count == sound.count && likeness($0.sound, sound) >= 0.8 }.map { $0.word + ending }
             }
