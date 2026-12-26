@@ -489,6 +489,22 @@ func listedNamesAreFoundWhereANameFits(_ text: String, _ wanted: String) {
     #expect(book.apply(to: text, isEverydayWord: { everyday.contains($0) }) == wanted)
 }
 
+@Test(arguments: [
+    ("Check bookings at greedmotion dot com.", "Check bookings@greenmotion.com."),
+    ("Check bookings at goodmotion dot com.", "Check bookings@greenmotion.com."),
+    ("Have a look at greedmotion.com today.", "Have a look at greenmotion.com today."),
+    ("Check bookings at greenmotion dot com.", "Check bookings@greenmotion.com."),
+    ("Check bookings at slowmotion dot com.", "Check bookings@slowmotion.com."),
+    ("Check bookings at greenmotions dot com.", "Check bookings@greenmotions.com."),
+    ("I booked it with greed motion today.", "I booked it with Green Motion today."),
+    ("It was a good motion to pass.", "It was a good motion to pass."),
+    ("Greed is not good.", "Greed is not good."),
+])
+func aListedNameIsUsedInsideAnAddress(_ text: String, _ wanted: String) {
+    let book = WordBook(words: ["Green Motion"])
+    #expect(Cleaner.clean(text, book: book, isEverydayWord: { !$0.contains("motion") || $0 == "motion" }) == wanted)
+}
+
 /// Mistakes that were fixed. Each stays here for good.
 @Test(arguments: [
     ("Okay, I need to meet Abu Bakaya tomorrow.", "Okay, I need to meet Abubakar tomorrow."),
