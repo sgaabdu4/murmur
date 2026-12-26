@@ -234,6 +234,12 @@ func numbers(_ said: String, _ wanted: String) {
 
 @Test(arguments: [
     ("Inshallah, we will go.", "إن شاء الله, we will go."),
+    ("In the sha'a Allah, we can start on Monday.", "إن شاء الله, we can start on Monday."),
+    ("I will call you later in the Share Allah.", "I will call you later إن شاء الله."),
+    ("They paddled in the shallow water.", "They paddled in the shallow water."),
+    ("We sat in the shade all afternoon.", "We sat in the shade all afternoon."),
+    ("Put it in the shared folder.", "Put it in the shared folder."),
+    ("It was in the shell all along.", "It was in the shell all along."),
     ("I passed, alhamdulillah.", "I passed, الحمد لله."),
     ("Masha'Allah that is good.", "ما شاء الله that is good."),
     ("As-salamu alaykum everyone.", "السلام عليكم everyone."),

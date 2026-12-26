@@ -7,7 +7,8 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = Store()
     private let pill = PillModel()
-    private static let ears = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
+    private static let wantedEars = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
+    private static let ears = wantedEars == .medical && !wantedEars.isDownloaded ? .cohere : wantedEars
     private let transcriber = Transcriber(ears: ears)
     private let watcher = TalkKeyWatcher()
     private var panel: PillPanel?
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private enum Phase { case idle, recording, finishing }
     private var phase = Phase.idle
     private var loadingSpeech = false
+    private var changingModel: Task<Void, Never>?
     private var starting: Task<Bool, Never>?
     private var startedByThisPress = false
     private var startsAgain = false
@@ -37,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.hide()
         }
         store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
+        store.useMedical = { [weak self] in self?.useMedical($0) }
+        if Self.ears == .medical { store.medical = .on }
         learner.learned = { [weak self] fix in self?.showLearned(fix) }
         watcher.key = { [store] in store.key }
         watcher.pressed = { [weak self] in self?.keyPressed() }
@@ -67,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             while !AXIsProcessTrusted() { try? await Task.sleep(for: .seconds(1)) }
         }
         await loaded
+        if Self.wantedEars == .medical, Self.ears != .medical { useMedical(true) }
         watcher.start()
         recorder.prepare(microphone: store.microphone)
     }
@@ -90,6 +95,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } catch {
             store.problem = "The speech model could not be loaded: \(error.localizedDescription)"
             store.speech = .failed
+        }
+    }
+
+    private func useMedical(_ wanted: Bool) {
+        UserDefaults.standard.set((wanted ? Ears.medical : .cohere).rawValue, forKey: "ears")
+        store.medical = wanted ? (MedicalModel.isDownloaded ? .preparing : .downloading(0)) : .off
+        let before = changingModel
+        before?.cancel()
+        changingModel = Task {
+            await before?.value
+            do {
+                if wanted {
+                    try await MedicalModel.download { part in
+                        Task { @MainActor [store = self.store] in
+                            guard case .downloading = store.medical else { return }
+                            store.medical = part < 1 ? .downloading(part) : .preparing
+                        }
+                    }
+                }
+                store.hasMedicalFiles = MedicalModel.hasFiles
+                try Task.checkCancellation()
+                try await transcriber.change(to: wanted ? .medical : .cohere)
+                if wanted, !Task.isCancelled { store.medical = .on }
+            } catch {
+                guard !Task.isCancelled else { return }
+                if wanted { store.medical = .failed(error.localizedDescription) } else { store.problem = "The speech model could not be changed: \(error.localizedDescription)" }
+            }
         }
     }
 

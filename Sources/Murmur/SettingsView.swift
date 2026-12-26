@@ -1,5 +1,6 @@
 import AVFoundation
 import MurmurCore
+import MurmurSpeech
 import SwiftUI
 
 struct SettingsView: View {
@@ -25,6 +26,7 @@ struct SettingsView: View {
                     Text("Mac default").tag("")
                     ForEach(Store.microphones, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                 }
+                speechModel
                 Picker("Keep listening after I stop", selection: $store.tail) {
                     ForEach([0.5, 1, 1.5, 2, 3], id: \.self) { Text($0 == 1 ? "1 second" : "\($0.formatted()) seconds").tag($0) }
                 }
@@ -63,6 +65,55 @@ struct SettingsView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    @ViewBuilder private var speechModel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(selection: Binding(get: { store.medical != .off }, set: { store.useMedical($0) })) {
+                Text("Everyday").tag(false)
+                Text(store.medical == .off && !MedicalModel.isDownloaded ? "Medical, 4.3 GB download" : "Medical").tag(true)
+            } label: {
+                Text("Speech model")
+                Text(store.medical == .off ? "Fast and light. Best for most people." : "Better with medical words. A little slower.")
+            }
+            switch store.medical {
+            case .downloading(let part):
+                ProgressView(value: part)
+                HStack {
+                    note("Downloading, \((part * Double(MedicalModel.megabytes) / 1000).formatted(.number.precision(.fractionLength(1)))) of 4.3 GB. You can keep talking.")
+                    Spacer()
+                    Button("Cancel") { store.useMedical(false) }.controlSize(.small)
+                }
+            case .preparing:
+                ProgressView().progressViewStyle(.linear)
+                note("Getting it ready for this Mac. You can keep talking.")
+            case .failed(let why):
+                HStack {
+                    note("\(why) Everyday still works.")
+                    Spacer()
+                    Button("Try again") { store.useMedical(true) }.controlSize(.small)
+                }
+            case .off where store.hasMedicalFiles:
+                HStack {
+                    note("Files for Medical are still on this Mac.")
+                    Spacer()
+                    Button("Delete them", action: deleteMedical).controlSize(.small)
+                }
+            case .off, .on: EmptyView()
+            }
+            if store.medical != .off, ProcessInfo.processInfo.physicalMemory < 16_000_000_000 {
+                note("This Mac has little memory, so Medical may be slow.")
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.callout).foregroundStyle(.secondary)
+    }
+
+    private func deleteMedical() {
+        do { try MedicalModel.delete() } catch { store.problem = "Medical could not be deleted: \(error.localizedDescription)" }
+        store.hasMedicalFiles = MedicalModel.hasFiles
     }
 
     private func add() {
