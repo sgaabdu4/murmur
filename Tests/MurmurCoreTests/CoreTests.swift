@@ -727,3 +727,52 @@ func leavesRealMedicalWordsAndNames(text: String) {
 @Test func medicalWordsAreBritish() {
     for word in MedicalWords.general + MedicalWords.drugs { #expect(British.spell(word, leaving: []) == word) }
 }
+
+@Test func neverLearnsAChangedNumber() {
+    var book = WordBook(words: [])
+    #expect(book.learn(Change(heard: "20", meant: "10", previous: "around", next: "and"), isEverydayWord: { _ in true }) == nil)
+    #expect(book.learn(Change(heard: "10", meant: "20", previous: "around"), isEverydayWord: { _ in false }) == nil)
+    book = try! JSONDecoder().decode(WordBook.self, from: Data(#"{"words":[],"fixes":[{"heard":"around 10","meant":"around 20"}],"evidence":{}}"#.utf8))
+    #expect(book.apply(to: "It is around 10%.", isEverydayWord: { _ in true }) == "It is around 10%.")
+}
+
+@Test func leavesNoCommaBehindAFiller() {
+    #expect(Fillers.clean("And, um, I'm not sure.") == "And I'm not sure.")
+    #expect(Fillers.clean("It's hard, and, you know, sometimes they can't.") == "It's hard, and sometimes they can't.")
+    #expect(Fillers.clean("If you know, tell me.") == "If you know, tell me.")
+    #expect(Fillers.clean("And you know, it works.") == "And you know, it works.")
+}
+
+@Test func writesELI5() {
+    #expect(Etc.spell("Give me an Eli five version.") == "Give me an ELI5 version.")
+    #expect(Etc.spell("Give Eli five minutes.") == "Give Eli five minutes.")
+}
+
+@Test func hearsCodexAndTailscaleWhenTheSoundAgrees() {
+    let book = WordBook(words: ["Codex", "Tailscale"])
+    let write = { (text: String, heard: String, meant: String) in book.apply(to: text, soundsLike: [.init(heard: heard, meant: meant)], isEverydayWord: { _ in true }) }
+    #expect(write("Have you tested with codecs as well?", "codecs", "Codex") == "Have you tested with Codex as well?")
+    #expect(write("Which video codecs work?", "codecs", "Codex") == "Which video codecs work?")
+    #expect(write("Only through my Tails account.", "Tails", "Tailscale") == "Only through my Tailscale account.")
+    #expect(write("Heads or Tails?", "Tails", "Tailscale") == "Heads or Tails?")
+}
+
+@Test func cutsLongRecordingsAtAPause() {
+    let rate = Sound.rate
+    var audio = (0..<(rate * 70)).map { Float(sin(Double($0) * 0.1)) * 0.2 }
+    for i in (rate * 25)..<(rate * 26) { audio[i] = 0 }
+    let pieces = Sound.pieces(audio)
+    #expect(pieces.first!.lowerBound == 0 && pieces.last!.upperBound == audio.count)
+    #expect(zip(pieces, pieces.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound })
+    #expect(pieces.allSatisfy { $0.count <= rate * 33 })
+    #expect((rate * 25...rate * 26).contains(pieces[0].upperBound))
+    #expect(Sound.pieces(Array(audio.prefix(rate * 20))) == [0..<(rate * 20)])
+}
+
+@Test func mendsTheSeamsOfALongRecording() {
+    #expect(Seams.mend("I met the best people in my life. You have it all now.", with: "I met the best people in my life. And also our whole journey together. You have it all now.") == "I met the best people in my life. And also our whole journey together. You have it all now.")
+    #expect(Seams.mend("Everything else is super slow. And. Releasing everything, also super slow, and I can't get anything done.", with: "Everything else is super slow, and I can't get anything done.") == "Everything else is super slow, and I can't get anything done.")
+    let kept = "I go there every two weeks and then I come home again."
+    #expect(Seams.mend(kept, with: "I go there every. Two weeks. And then I come home again.") == kept)
+    #expect(Seams.mend(kept, with: "Something else entirely was written here.") == kept)
+}

@@ -63,6 +63,7 @@ public struct WordBook: Codable, Equatable, Sendable {
     }
 
     public mutating func learn(_ change: Change, isEverydayWord: (String) -> Bool) -> Fix? {
+        guard !Self.changesNumber(change.heard, change.meant) else { return nil }
         let heard = change.heard.lowercased()
         let everyday = heard.split(separator: " ").allSatisfy { isEverydayWord(String($0)) }
         guard everyday else { return save(Fix(heard: heard, meant: change.meant)) }
@@ -81,6 +82,12 @@ public struct WordBook: Codable, Equatable, Sendable {
             return save(Fix(heard: previous.lowercased() + " " + heard, meant: previous + " " + change.meant))
         }
         return nil
+    }
+
+    /// Changing 10 to 20 is a change of mind, not a misheard word.
+    private static func changesNumber(_ heard: String, _ meant: String) -> Bool {
+        let digits = { (text: String) in text.split { !$0.isNumber }.map(String.init) }
+        return !digits(heard).isEmpty && !digits(meant).isEmpty && digits(heard) != digits(meant)
     }
 
     public mutating func keptAsTyped(_ word: String) { evidence[word.lowercased()] = nil }
@@ -116,7 +123,7 @@ public struct WordBook: Codable, Equatable, Sendable {
             let parts = span.dropLast().map(\.word) + [last]
             guard !parts.contains(where: { known.contains(lettersOnly($0)) }) else { return nil }
             guard !parts.contains(where: Self.isBrandOrFile) else { return nil }
-            let isEveryday = parts.allSatisfy { isEverydayWord($0.lowercased()) }
+            let isEveryday = parts.allSatisfy { isEverydayWord($0.lowercased()) } && !Self.isCodex(span, in: tokens)
             let heard = lettersOnly(parts.joined())
             let names = names.filter { span.count > 1 || heard.count < lettersOnly($0.meant).count + 2 }
             return names.first { (!isEveryday || Self.standsAsName(span, in: tokens, for: $0.meant)) && lettersOnly(splitPossessive($0.heard).base) == heard && !OtherNames.isSomeoneElse(parts.joined(separator: " "), than: $0.meant) }.map { splitPossessive($0.meant).base + ending }
@@ -128,9 +135,18 @@ public struct WordBook: Codable, Equatable, Sendable {
         word.contains(".") || (word.contains(where: \.isLowercase) && word.dropFirst().contains(where: \.isUppercase))
     }
 
+    /// "Codecs" is Codex unless the talk is about sound or video.
+    private static func isCodex(_ span: ArraySlice<Token>, in tokens: [Token]) -> Bool {
+        let media: Set<String> = ["audio", "video", "videos", "sound", "ffmpeg", "media", "file", "files", "format", "formats", "encode", "encoding", "decode", "decoding", "stream", "streaming", "bitrate", "playback", "h.264", "h.265", "aac", "av1", "mp3", "mp4", "opus", "hardware"]
+        return span.count == 1 && span.first!.key == "codecs" && !tokens.contains { media.contains($0.key) }
+    }
+
     /// "A hard edge" is a thing. "An issue in hard edge" and "a hard edge issue" can only be about a name.
     private static func standsAsName(_ span: ArraySlice<Token>, in tokens: [Token], for name: String) -> Bool {
         let parts = name.lowercased().split(separator: " ")
+        if span.count == 1, parts.count == 1, span.first!.key.count >= 5, parts[0].hasPrefix(span.first!.key), span.first!.word.first?.isUppercase == true {
+            return span.startIndex > 0 && !tokens[span.startIndex - 1].endsSentence && ["my", "our", "through", "on", "using", "with"].contains(tokens[span.startIndex - 1].key)
+        }
         if span.count == 2, parts.count == 1, span.allSatisfy({ $0.word.first?.isUppercase == true }), span.first!.key.count >= 4, parts[0].hasPrefix(span.first!.key) {
             return span.startIndex > 0 && !["the", "a", "an"].contains(tokens[span.startIndex - 1].key)
         }
@@ -224,7 +240,7 @@ public struct WordBook: Codable, Equatable, Sendable {
     }
 
     private func swapFixes(_ tokens: [Token]) -> [Token] {
-        let table = Dictionary(fixes.map { ($0.heard, $0.meant) }, uniquingKeysWith: { first, _ in first })
+        let table = Dictionary(fixes.filter { !Self.changesNumber($0.heard, $0.meant) }.map { ($0.heard, $0.meant) }, uniquingKeysWith: { first, _ in first })
         guard !table.isEmpty else { return tokens }
         let longest = min(4, table.keys.map { $0.split(separator: " ").count }.max() ?? 1)
         return replace(tokens, longest: longest) { span in

@@ -75,7 +75,7 @@ public enum ChangeFinder {
         return min(a.count, b.count) >= 3 && a.prefix(3) == b.prefix(3) && likeness(a, b) >= 0.6
     }
 
-    private static func align(_ old: [String], _ new: [String]) -> [(Int, Int)] {
+    static func align(_ old: [String], _ new: [String]) -> [(Int, Int)] {
         let width = new.count + 1
         var score = [Int32](repeating: 0, count: (old.count + 1) * width)
         for i in 1...old.count {

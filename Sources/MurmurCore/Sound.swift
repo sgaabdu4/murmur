@@ -50,6 +50,23 @@ public enum Sound {
         }.max() ?? 0
     }
 
+    /// Cuts a long recording at its quietest moments, so no word is split between two pieces.
+    public static func pieces(_ samples: [Float], longest: Double = 32, shortest: Double = 16) -> [Range<Int>] {
+        let levels = frames(samples)
+        let most = Int(longest * Double(rate)) / frame, least = Int(shortest * Double(rate)) / frame, pause = rate / 2 / frame
+        var cuts: [Range<Int>] = []
+        var start = 0
+        while levels.count - start > most {
+            let quietest = ((start + least)..<(start + most - pause)).min { a, b in
+                levels[a..<(a + pause)].reduce(0, +) < levels[b..<(b + pause)].reduce(0, +)
+            }!
+            let cut = quietest + pause / 2
+            cuts.append(start * frame..<cut * frame)
+            start = cut
+        }
+        return cuts + [start * frame..<samples.count]
+    }
+
     public static func agree(_ first: String, _ second: String) -> Bool {
         !lettersOnly(first).isEmpty && likeness(Sayings.sound(first), Sayings.sound(second)) >= 0.7
     }

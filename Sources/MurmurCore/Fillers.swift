@@ -37,7 +37,7 @@ public enum Fillers {
         var tokens = tokens
         for i in tokens.indices.dropFirst() where sounds[i] && tokens[i - 1].after == "," && tokens[i].after == "," {
             let opens = i == 1 || tokens[i - 2].endsSentence
-            if !opens { tokens[i - 1].after = "" }
+            if !opens || joining.contains(tokens[i - 1].key) { tokens[i - 1].after = "" }
         }
         return remove(from: tokens) { _, i in sounds[i] ? 1 : 0 }
     }
@@ -62,9 +62,19 @@ public enum Fillers {
         "axis", "value", "values", "coordinate", "coordinates", "test", "tests", "key", "drive", "and", "or", "is", "equals", "minus", "plus", "times", "shirt",
     ]
 
+    private static let joining: Set<String> = ["and", "but", "or", "because", "if", "when"]
+
     private static func dropPhrases(_ tokens: [Token]) -> [Token] {
-        remove(from: tokens) { tokens, i in
-            let opens = i == 0 || tokens[i - 1].endsClause
+        var tokens = tokens
+        var loosened: Set<Int> = []
+        for i in tokens.indices.dropFirst().dropLast() where tokens[i - 1].after == "," && joining.contains(tokens[i - 1].key) && tokens[i].after.isEmpty && tokens[i + 1].after == "," {
+            guard phrases.contains([tokens[i].key, tokens[i + 1].key]) else { continue }
+            tokens[i - 1].after = ""
+            loosened.insert(i)
+        }
+        let dropped = tokens
+        return remove(from: dropped) { tokens, i in
+            let opens = i == 0 || tokens[i - 1].endsClause || loosened.contains(i)
             guard opens else { return 0 }
             for phrase in phrases where i + phrase.count <= tokens.count {
                 let span = tokens[i..<(i + phrase.count)]

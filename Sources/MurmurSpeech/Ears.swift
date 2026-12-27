@@ -1,6 +1,7 @@
 import CoreML
 import FluidAudio
 import Foundation
+import MurmurCore
 
 public enum Ears: String, Sendable, CaseIterable {
     case parakeet, cohere
@@ -98,10 +99,25 @@ struct Listener: Sendable {
         let pipeline = CoherePipeline()
         return Listener(
             write: { audio in
-                let heard = try await pipeline.transcribeLong(audio: audio, models: models, language: .english, transcriptMode: tuning.leavesOutRepeats ? .clean : .verbatim)
+                let mode: CohereAsrConfig.TranscriptMode = tuning.leavesOutRepeats ? .clean : .verbatim
+                let heard = try await pipeline.transcribeLong(audio: audio, models: models, language: .english, transcriptMode: mode)
+                var text = heard.text, timings = heard.tokenTimings, seconds = heard.totalSeconds
+                if audio.count > 35 * Sound.rate {
+                    var texts: [String] = [], cutTimings: [TokenTiming] = []
+                    for piece in Sound.pieces(audio) {
+                        let part = try await pipeline.transcribe(audio: Array(audio[piece]), models: models, language: .english, transcriptMode: mode)
+                        let start = Double(piece.lowerBound) / Double(Sound.rate)
+                        texts.append(part.text)
+                        cutTimings += (part.tokenTimings ?? []).map {
+                            TokenTiming(token: $0.token, tokenId: $0.tokenId, startTime: $0.startTime + start, endTime: $0.endTime + start, confidence: $0.confidence)
+                        }
+                        seconds += part.totalSeconds
+                    }
+                    let mended = Seams.mend(text, with: texts.joined(separator: " "))
+                    if mended != text { (text, timings) = (mended, cutTimings) }
+                }
                 return ASRResult(
-                    text: heard.text, confidence: 1, duration: Double(audio.count) / 16_000, processingTime: heard.totalSeconds,
-                    tokenTimings: heard.tokenTimings)
+                    text: text, confidence: 1, duration: Double(audio.count) / Double(Sound.rate), processingTime: seconds, tokenTimings: timings)
             },
             close: {})
     }
