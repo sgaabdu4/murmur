@@ -20,6 +20,16 @@ enum Addresses {
         "buy", "bought", "sign", "register", "start", "started", "stay", "arrive", "stop", "more", "now", "today", "not", "just", "only", "also", "people", "everyone",
         "someone", "email", "is", "point", "aim", "read", "listed", "hosted", "log", "login", "account", "things", "all", "back",
     ]
+    private static let hosts: Set<String> = ["gmail", "googlemail", "outlook", "hotmail", "live", "msn", "yahoo", "icloud", "me", "mac", "aol", "proton", "protonmail"]
+    private static let mailboxes: Set<String> = [
+        "info", "hello", "hi", "contact", "enquiries", "inquiries", "support", "help", "sales", "admin", "office", "team", "bookings", "reservations", "orders",
+        "accounts", "billing", "invoices", "careers", "jobs", "press", "news", "feedback", "reception", "mail",
+    ]
+    private static let writing: Set<String> = [
+        "email", "emails", "emailed", "emailing", "e-mail", "mail", "address", "addresses", "send", "sent", "sending", "write", "wrote", "contact", "reach", "message",
+        "forward", "reply", "cc", "bcc", "copy", "invite", "ask",
+    ]
+    private static let leading: Set<String> = ["to", "is", "it's", "on", "or", "and", "from"]
     private static let joiners = ["dot": ".", "underscore": "_", "dash": "-", "hyphen": "-"]
     private static let eras: Set<String> = ["bubble", "boom", "crash", "era", "company", "companies", "business", "businesses", "days"]
 
@@ -67,11 +77,23 @@ enum Addresses {
         var words = ""
         for at in domain..<min(domain + 3, tokens.count) {
             guard tokens[at].before.isEmpty, !small.contains(tokens[at].key) else { return nil }
-            if let found = ended(tokens, from: at) { return (name + "@" + words + found.text, found.last) }
+            if let found = ended(tokens, from: at) {
+                let host = (words + found.text).lowercased()
+                let isCertain = i > start || domain > start + 2 || start == 0 || hosts.contains(String(host.prefix { $0 != "." }))
+                guard isCertain || isAddressed(tokens, start) else { return nil }
+                return (name + "@" + host, found.last)
+            }
             guard tokens[at].after.isEmpty, isPart(tokens[at].word) else { return nil }
             words += tokens[at].word
         }
         return nil
+    }
+
+    /// "The video at example dot com" is on that site, but "write to Sam at example dot com" gives an address.
+    private static func isAddressed(_ tokens: [Token], _ start: Int) -> Bool {
+        if mailboxes.contains(tokens[start].key) { return true }
+        let last = tokens[start - 1].key
+        return leading.contains(last) || !small.contains(last) && tokens[..<start].suffix(4).contains { writing.contains($0.key) }
     }
 
     private static func site(_ tokens: [Token], from i: Int, isEverydayWord: (String) -> Bool) -> Found? {

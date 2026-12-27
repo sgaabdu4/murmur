@@ -155,6 +155,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             _ = await starting?.value
             _ = await recorder.stop()
             phase = .idle
+            if startsAgain {
+                startsAgain = false
+                begin()
+            }
         }
     }
 
@@ -189,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func finish(pastes: Bool = true) async {
         guard phase == .recording else { return }
         phase = .finishing
+        let app = FocusedField.frontProcess
         stopLater?.cancel()
         defer {
             phase = .idle
@@ -218,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 Paster.leave(text)
                 return showBriefly(.notPasted, for: 60)
             }
-            await write(text, clip: clip)
+            await write(text, into: app, clip: clip)
         } catch {
             _ = keep(samples, heard: "", wrote: "")
             showBriefly(.message("That didn't work. Please try again."), for: 4)
@@ -232,10 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return id
     }
 
-    private func write(_ text: String, clip: Int?) async {
+    private func write(_ text: String, into app: pid_t?, clip: Int?) async {
         let before = FocusedField.focused()?.characterBeforeCursor
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
-        if await Paster.paste(needsSpace ? " " + text : text) {
+        if await Paster.paste(needsSpace ? " " + text : text, into: app) {
             learner.watch(text, clip: clip)
             if let fix = waitingToShow {
                 waitingToShow = nil

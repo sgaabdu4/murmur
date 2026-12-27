@@ -39,6 +39,11 @@ void letGo(HWND window, MwKeyEvent event, double held) {
     tell(event, held);
 }
 
+// After this long the key is being held to talk, so a click or key press must not throw the words away.
+void othersUsed(HWND window) {
+    if (down && GetTickCount64() - downAt < 600) letGo(window, MW_KEY_USED_AS_SHORTCUT, 0);
+}
+
 void keyMoved(HWND window, const RAWKEYBOARD &raw) {
     int key = sided(raw);
     bool isUp = raw.Flags & RI_KEY_BREAK;
@@ -46,7 +51,7 @@ void keyMoved(HWND window, const RAWKEYBOARD &raw) {
     if (raw.VKey == nothingKey || raw.VKey == 0xFF) return;
     if (key != mine) {
         bool isAltGr = mine == VK_RMENU && key == VK_LCONTROL;
-        if (down && !isUp && !isAltGr) letGo(window, MW_KEY_USED_AS_SHORTCUT, 0);
+        if (!isUp && !isAltGr) othersUsed(window);
         return;
     }
     if (isUp) {
@@ -72,7 +77,7 @@ LRESULT CALLBACK heard(HWND window, UINT message, WPARAM w, LPARAM l) {
         if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1) {
             if (input.header.dwType == RIM_TYPEKEYBOARD) keyMoved(window, input.data.keyboard);
             const USHORT clicks = RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN;
-            if (input.header.dwType == RIM_TYPEMOUSE && down && (input.data.mouse.usButtonFlags & clicks)) letGo(window, MW_KEY_USED_AS_SHORTCUT, 0);
+            if (input.header.dwType == RIM_TYPEMOUSE && (input.data.mouse.usButtonFlags & clicks)) othersUsed(window);
         }
     }
     return DefWindowProcW(window, message, w, l);

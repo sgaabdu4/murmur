@@ -38,7 +38,10 @@ void mw_keys_start(int32_t key, MwKey happened);
 void mw_keys_choose(int32_t key);
 
 // Typing
-bool mw_paste(const char *text);
+// The app in front, or 0 when there is none.
+uint32_t mw_front_app(void);
+// Only types into that app. In any other case the text is left on the clipboard.
+bool mw_paste(const char *text, uint32_t app);
 bool mw_leave_on_clipboard(const char *text);
 void *mw_field_focused(bool *is_password);
 char *mw_field_text(void *field, int32_t longest);

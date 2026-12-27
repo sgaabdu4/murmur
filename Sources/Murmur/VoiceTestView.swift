@@ -9,6 +9,7 @@ struct VoiceTestView: View {
     @State private var level: Float = 0
     @State private var problem: String?
     @State private var recorder: Recorder?
+    @State private var isClosed = false
 
     var body: some View {
         VStack(spacing: 18) {
@@ -32,6 +33,17 @@ struct VoiceTestView: View {
         }
         .padding(28)
         .frame(width: 460, height: 320)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            guard (note.object as? NSWindow)?.contentViewController is NSHostingController<Self> else { return }
+            isClosed = true
+            Task { await stopUnsaved() }
+        }
+    }
+
+    private func stopUnsaved() async {
+        guard recording, let recorder else { return }
+        recording = false
+        _ = await recorder.stop()
     }
 
     private func toggle(_ line: VoiceTest.Line) async {
@@ -39,15 +51,18 @@ struct VoiceTestView: View {
         do {
             if recording, let recorder {
                 try? await Task.sleep(for: .milliseconds(400))
-                let samples = await recorder.stop()
+                guard recording else { return }
                 recording = false
+                let samples = await recorder.stop()
                 try VoiceTest.save(samples, line)
                 number += 1
             } else {
+                isClosed = false
                 let recorder = Recorder { _ in }
                 try await recorder.start(microphone: store.microphone)
                 self.recorder = recorder
                 recording = true
+                if isClosed { await stopUnsaved() }
             }
         } catch {
             recording = false

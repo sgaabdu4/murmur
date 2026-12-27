@@ -205,12 +205,15 @@ enum Numbers {
     private static func digitRun(_ tokens: [Token], from start: Int) -> Value? {
         var text = ""
         var i = start
-        while i < tokens.count, let digit = tokens[i].key == "oh" && i > start ? 0 : ones[tokens[i].key] {
-            text += String(digit)
-            i += 1
-            if !tokens[i - 1].after.isEmpty { break }
+        while i < tokens.count {
+            let times = ["double": 2, "triple": 3][tokens[i].key], at = times == nil ? i : i + 1
+            guard at < tokens.count, at == i || tokens[i].after.isEmpty, let digit = tokens[at].key == "oh" ? 0 : ones[tokens[at].key] else { break }
+            text += String(repeating: String(digit), count: times ?? 1)
+            i = at + 1
+            if !tokens[at].after.isEmpty { break }
         }
-        guard i - start >= 3 else { return nil }
+        // "Oh" and "double" are also ordinary words, so a number that opens with one must be longer.
+        guard text.count >= (ones[tokens[start].key] == nil ? 5 : 3), i - start >= 3 else { return nil }
         return Value(text: text, number: nil, used: i - start)
     }
 
