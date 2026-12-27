@@ -30,19 +30,20 @@ public struct Listening: Sendable {
         let audio = Sound.boostQuiet(samples)
         // Cohere can make up a sentence when it is given only noise.
         if ignoresNoise, Sound.speechSeconds(in: audio) < Self.leastSpeech { return nil }
-        var best = try await listen(to: audio, quiet: quietAround, write: write)
+        var best = try await listen(to: audio, quiet: quietAround, write: write), quiet = quietAround
         let isShort = looksShort(best.main, for: audio)
         if isShort {
             var answers = [best]
-            for quiet in [0.5, 1, 0] { answers.append(try await listen(to: audio, quiet: quiet, write: write)) }
+            let quiets = [quietAround, 0.5, 1, 0]
+            for quiet in quiets.dropFirst() { answers.append(try await listen(to: audio, quiet: quiet, write: write)) }
             let agreed = answers.indices.filter { i in
                 answers.indices.contains { $0 != i && Sound.agree(answers[i].main.text, answers[$0].main.text) }
             }
-            if let longest = agreed.map({ answers[$0] }).max(by: { count($0.main) < count($1.main) }), count(longest.main) > count(best.main) { best = longest }
+            if let longest = agreed.max(by: { count(answers[$0].main) < count(answers[$1].main) }), count(answers[longest].main) > count(best.main) { (best, quiet) = (answers[longest], quiets[longest]) }
         }
         var text = best.main.text
         if let first = best.main.words.first, let last = best.main.words.last {
-            for part in Sound.missed(in: audio, from: first.lowerBound - quietAround, to: last.upperBound - quietAround) {
+            for part in Sound.missed(in: audio, from: first.lowerBound - quiet, to: last.upperBound - quiet) {
                 let extra = try await listen(to: Array(audio[part]), quiet: quietAround, write: write).main.text
                 let silence = [Float](repeating: 0, count: Sound.rate / 2)
                 let again = try await listen(to: silence + audio[part] + silence, quiet: quietAround, write: write).main.text

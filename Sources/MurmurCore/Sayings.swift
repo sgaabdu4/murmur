@@ -121,6 +121,7 @@ enum Sayings {
         for n in 1...min(longest, tokens.count - i) {
             let span = tokens[i..<(i + n)]
             guard span.dropLast().allSatisfy({ !$0.endsSentence }), span.allSatisfy({ !$0.word.isEmpty }) else { break }
+            if n == 1, ["amen", "amin"].contains(tokens[i].key) { continue }
             let heard = sound(span.map(\.word).joined())
             let allEveryday = span.allSatisfy { isEverydayWord($0.word) }
             for (key, arabic) in known where abs(key.count - heard.count) <= 3 {

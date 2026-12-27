@@ -152,11 +152,18 @@ bool mw_leave_on_clipboard(const char *text) {
     return ok;
 }
 
-bool mw_paste(const char *text) {
+uint32_t mw_front_app(void) {
+    DWORD id = 0;
+    HWND front = GetForegroundWindow();
+    if (front) GetWindowThreadProcessId(front, &id);
+    return id;
+}
+
+bool mw_paste(const char *text, uint32_t app) {
     std::wstring words = wide(text);
     if (!openClipboard()) return false;
     KillTimer(mainWindow(), 77);
-    bool willPutBack = canType();
+    bool willPutBack = canType() && (!app || app == mw_front_app());
     // A second dictation inside the wait must not save the first one as the user's clipboard.
     if (willPutBack && GetClipboardSequenceNumber() != mine) remember();
     bool ok = putWords(words);

@@ -6,7 +6,9 @@ struct FocusedField {
     private let element: AXUIElement
     private static let longest = 20_000
 
-    static func focused() -> FocusedField? {
+    static func focused() -> FocusedField? { any().flatMap { $0.isSecret ? nil : $0 } }
+
+    private static func any() -> FocusedField? {
         guard let front = frontProcess else { return nil }
         let root = AXUIElementCreateApplication(front)
         AXUIElementSetMessagingTimeout(root, 0.25)
@@ -19,12 +21,13 @@ struct FocusedField {
         }
         let field = FocusedField(element: value as! AXUIElement)
         AXUIElementSetMessagingTimeout(field.element, 0.25)
-        let kinds = [kAXRoleAttribute, kAXSubroleAttribute].compactMap { field.read($0) as? String }
-        return kinds.contains(kAXSecureTextFieldSubrole) ? nil : field
+        return field
     }
 
+    private var isSecret: Bool { [kAXRoleAttribute, kAXSubroleAttribute].contains { read($0) as? String == kAXSecureTextFieldSubrole } }
+
     /// macOS can report -1 for the front app when several copies of it are open, so ask the front window instead.
-    private static var frontProcess: pid_t? {
+    static var frontProcess: pid_t? {
         if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, front > 0 { return front }
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         let top = windows?.first { $0[kCGWindowLayer as String] as? Int == 0 }
@@ -41,7 +44,7 @@ struct FocusedField {
     }
 
     /// Some apps leave password protection on by mistake, so it only counts when the field itself is not known to be an ordinary one.
-    static var isPassword: Bool { IsSecureEventInputEnabled() && focused() == nil }
+    static var isPassword: Bool { any()?.isSecret ?? IsSecureEventInputEnabled() }
 
     private func read(_ name: String) -> CFTypeRef? {
         var value: CFTypeRef?

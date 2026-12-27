@@ -39,8 +39,11 @@ struct Medical: Sendable {
             isDrug.append(one.isDrug)
         }
         for word in lookAlikes.map({ Array($0.utf8) }).sorted(by: less) { self.lookAlikes.add(word) }
+        // Aciclovir and acyclovir are one medicine, but Ceftil and Zeftil are two, and only the second kind must count as a tie.
+        let spelledLoosely: (UInt32) -> [UInt8] = { [words = self.words] in words[Int($0)].map { $0 | 32 }.filter { $0 != Self.c("h") }.map { $0 == Self.c("y") ? Self.c("i") : $0 } }
         var last: [UInt8] = []
-        for (key, word) in sounds.sorted(by: { less($0.key, $1.key) }) where key.count >= 5 && key != last {
+        for (key, word) in sounds.sorted(by: { less($0.key, $1.key) }) where key.count >= 5 {
+            if key == last, spelledLoosely(word) == spelledLoosely(keyWords.last!) { continue }
             shared.append(UInt8(zip(last, key).prefix { $0 == $1 }.count))
             keys.add(key)
             keyWords.append(word)
@@ -112,7 +115,7 @@ struct Medical: Sendable {
         return table
     }()
 
-    private static let small: Set<String> = ["a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "for", "is", "it", "by", "be", "as", "are", "was", "i", "we", "he", "she"]
+    private static let small: Set<String> = ["a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "for", "is", "it", "by", "be", "as", "are", "was", "i", "we", "he", "she", "this", "that", "these", "those", "my", "your", "our", "his", "her", "their", "its", "you", "they"]
 
     /// The words are in order of sound, so those that begin alike share one calculation, and a beginning that cannot match is skipped whole.
     func best(_ heard: String, least: Float) -> (word: Int, score: Float, next: Float)? {
@@ -208,13 +211,15 @@ struct Medical: Sendable {
         return false
     }
 
+    private static func isName(_ token: Token) -> Bool { token.word.first?.isUppercase == true && OtherNames.all.contains(token.key) }
+
     func fix(_ text: String, leaving own: [String] = [], isEverydayWord: (String) -> Bool) -> String {
         let own = Set(own.flatMap { $0.lowercased().split(separator: " ").map(String.init) })
         return Line.join(Line.split(text).map { line in
             let tokens = line.tokens
             var found: [(start: Int, count: Int, word: String, score: Float)] = []
             let isMedical = tokens.map { own.contains($0.key) || knows($0.word) }
-            let isKnown = zip(tokens, isMedical).map { $1 || $0.word.count < 2 || $0.word.contains(where: \.isNumber) || isEverydayWord($0.word.lowercased()) || own.contains(splitPossessive($0.key).base) || isEverydayWord($0.word) }
+            let isKnown = zip(tokens, isMedical).map { $1 || $0.word.count < 2 || $0.word.contains(where: \.isNumber) || isEverydayWord($0.word.lowercased()) || own.contains(splitPossessive($0.key).base) || isEverydayWord($0.word) || Self.isName($0) }
             for start in tokens.indices {
                 for count in 1...3 where start + count <= tokens.count {
                     let span = tokens[start..<(start + count)]
@@ -234,6 +239,9 @@ struct Medical: Sendable {
                         if best.score < 0.90 || best.score - alone < 0.08 { continue }
                     }
                     if Self.meansOther(joined, word) { continue }
+                    if start > 0, span.first!.word.first!.isUppercase, tokens[start - 1].after.isEmpty, tokens[start - 1].word.first?.isUppercase == true, !isMedical[start - 1],
+                        Self.isName(tokens[start - 1]) || (start > 1 && !tokens[start - 2].endsSentence)
+                    { continue }
                     let isNamed = count == 1 && span.first!.word.first?.isUppercase == true && !(start == 0 || tokens[start - 1].endsSentence)
                     if isNamed, best.score < 0.90 { continue }
                     if allKnown, Self.key(word).count < 8 { continue }

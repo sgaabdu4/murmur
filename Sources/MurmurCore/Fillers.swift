@@ -22,11 +22,13 @@ public enum Fillers {
     }
 
     private static func isSound(_ token: Token) -> Bool {
-        guard token.word != "ER" else { return false }
+        guard !["ER", "ERR"].contains(token.word) else { return false }
         return token.key.wholeMatch(of: sounds) != nil
     }
 
     private static func isSound(_ tokens: [Token], _ i: Int) -> Bool {
+        // "mm" inside a sentence is millimetres.
+        if tokens[i].key == "mm" { return i == 0 || tokens[i - 1].endsClause }
         if isSound(tokens[i]) { return true }
         let setApart = tokens[i].after == "," && (i == 0 || tokens[i - 1].endsClause)
         return setApart && ["ah", "eh", "uhh"].contains(tokens[i].key)
@@ -48,7 +50,7 @@ public enum Fillers {
             guard i > 0, i + 1 < tokens.count, token.word.count == 1, token.text == token.word, "bcdefghjklmnpqrstuvwxyz".contains(token.word) else { return 0 }
             let before = tokens[i - 1], next = tokens[i + 1]
             guard before.after.isEmpty, before.word.count > 1 || before.key == "i", next.word.count > 1 || next.key == "i" || next.key == "a" else { return 0 }
-            guard !letterBefore.contains(before.key), !letterAfter.contains(next.key), !next.word.contains(where: \.isNumber), !Numbers.isNumber(next) else { return 0 }
+            guard !letterBefore.contains(before.key), !letterAfter.contains(next.key), ![before, next].contains(where: { $0.word.contains(where: \.isNumber) || Numbers.isNumber($0) }) else { return 0 }
             return 1
         }
     }
@@ -109,11 +111,14 @@ public enum Fillers {
         first.after.isEmpty && !smallWords.contains(first.key) && first.word.first?.isUppercase == true && second.word.first?.isUppercase == true
     }
 
+    /// "When you change it, it works" says the word twice on purpose.
+    private static let endsAndOpens: Set<String> = ["it", "you", "this"]
+
     private static func dropRepeats(_ tokens: [Token]) -> [Token] {
         var kept: [Token] = []
         for token in tokens {
-            if let last = kept.last, !token.key.isEmpty, last.key == token.key, last.after.isEmpty || (last.after == "," && smallWords.contains(token.key)),
-                token.before.isEmpty, !meantTwice.contains(token.key), !token.word.contains(where: \.isNumber), !isNamePart(last, token)
+            if let last = kept.last, !token.key.isEmpty, last.key == token.key, last.after.isEmpty || (last.after == "," && smallWords.contains(token.key) && !(endsAndOpens.contains(token.key) && kept.count > 1 && !kept[kept.count - 2].endsClause)),
+                token.before.isEmpty, !meantTwice.contains(token.key), !token.word.contains(where: \.isNumber), !Numbers.isNumber(token), !isNamePart(last, token)
             {
                 kept[kept.count - 1].after = token.after
             } else {

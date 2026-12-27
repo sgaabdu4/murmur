@@ -4,7 +4,7 @@ import Synchronization
 
 enum Paster {
     /// False means nobody took the text, so it is left on the clipboard.
-    static func paste(_ text: String) async -> Bool {
+    static func paste(_ text: String, into app: pid_t?) async -> Bool {
         let board = NSPasteboard.general
         let saved = (board.pasteboardItems ?? []).map { item in
             let copy = NSPasteboardItem()
@@ -16,6 +16,10 @@ enum Paster {
             return false
         }
         await modifiersReleased()
+        guard isInFront(app) else {
+            leave(text)
+            return false
+        }
         let offer = Offer(text)
         let item = NSPasteboardItem()
         item.setDataProvider(offer, forTypes: [.string])
@@ -33,7 +37,7 @@ enum Paster {
                 }
                 try? await Task.sleep(for: .milliseconds(20))
             }
-            guard board.changeCount == mine, !FocusedField.frontIsBusy else { break }
+            guard board.changeCount == mine, isInFront(app), !FocusedField.frontIsBusy else { break }
         }
         if offer.isTaken {
             putBack(saved, on: board, unlessChangedFrom: mine)
@@ -41,6 +45,11 @@ enum Paster {
         }
         leave(text)
         return false
+    }
+
+    private static func isInFront(_ app: pid_t?) -> Bool {
+        guard let app, let front = FocusedField.frontProcess else { return true }
+        return app == front
     }
 
     static func leave(_ text: String) {

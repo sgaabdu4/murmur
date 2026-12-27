@@ -36,6 +36,8 @@ enum ClaudeOrCloud {
         "and", "or", "in", "for", "on", "do", "how", "about", "what", "if", "when",
     ]
 
+    private static let sky: Set<String> = ["dark", "grey", "gray", "white", "black", "thick", "thin", "low", "heavy", "fluffy", "clearing", "forming", "gathering"]
+
     /// The file is called CLAUDE.md, however its name was heard.
     static func nameFiles(_ text: String) -> String {
         text.replacing(/(?i)\b(?:claudes?|clouds?|clause|claws?|clawed|claud|clod)(?:['’]s)?(?:\.| dot )md\b/, with: "CLAUDE.md")
@@ -65,7 +67,7 @@ enum ClaudeOrCloud {
                 tokens[i].word = "Claude" + ending
             } else if heardAsClaude.contains(key), key != "cloud", key != "clot", let next, cloudNext.contains(next) {
                 tokens[i].word = base.first?.isUppercase == true && i == 0 ? "Cloud" : "cloud"
-            } else if heardAsClaude.contains(key), meansClaude(key, previous: previous, next: next, possessive: !ending.isEmpty) {
+            } else if heardAsClaude.contains(key), meansClaude(key, previous: previous, next: next, afterNext: i + 2 < tokens.count ? tokens[i + 2].key : nil, possessive: !ending.isEmpty) {
                 tokens[i].word = "Claude" + ending
             } else if key == "claude", meansCloud(previous: previous, next: next) {
                 let named = previous == "google" || (previous == nil && base.first?.isUppercase == true && i == 0)
@@ -74,7 +76,7 @@ enum ClaudeOrCloud {
         }
     }
 
-    private static func meansClaude(_ key: String, previous: String?, next: String?, possessive: Bool) -> Bool {
+    private static func meansClaude(_ key: String, previous: String?, next: String?, afterNext: String?, possessive: Bool) -> Bool {
         if let previous, cloudBefore.contains(previous) { return false }
         if let next, claudeNext.contains(next) { return true }
         if let next, cloudNext.contains(next) { return false }
@@ -83,6 +85,7 @@ enum ClaudeOrCloud {
         if possessive { return true }
         if let previous, claudeBefore.contains(previous) { return true }
         if let previous, places.contains(previous) { return false }
+        if let afterNext, sky.contains(afterNext) { return false }
         return next.map(claudeVerbs.contains) ?? false
     }
 

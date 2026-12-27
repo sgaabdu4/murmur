@@ -162,6 +162,7 @@ final class App {
     private func finish(pastes: Bool = true) async {
         guard phase == .recording else { return }
         phase = .finishing
+        let app = mw_front_app()
         stopLater?.cancel()
         defer { phase = .idle }
         guard await starting?.value == true else { return }
@@ -182,10 +183,9 @@ final class App {
             let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
             guard pastes else {
-                _ = mw_leave_on_clipboard(text)
-                return showBriefly(.notPasted, for: 60)
+                return showBriefly(mw_leave_on_clipboard(text) ? .notPasted : Self.notCopied, for: 60)
             }
-            write(text, after: look.before, clip: clip, learns: !look.isPassword)
+            write(text, into: app, after: look.before, clip: clip, learns: !look.isPassword)
         } catch {
             if !look.isPassword { _ = keep(samples, heard: "", wrote: "") }
             showBriefly(.message("That didn't work. Please try again."), for: 4)
@@ -199,9 +199,11 @@ final class App {
         return id
     }
 
-    private func write(_ text: String, after before: Character?, clip: Int?, learns: Bool) {
+    private static let notCopied = Pill.State.message("That could not be pasted. Please try again.")
+
+    private func write(_ text: String, into app: UInt32, after before: Character?, clip: Int?, learns: Bool) {
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
-        if mw_paste(needsSpace ? " " + text : text) {
+        if mw_paste(needsSpace ? " " + text : text, app) {
             if learns { learner.watch(text, clip: clip) }
             if let fix = waitingToShow {
                 waitingToShow = nil
@@ -210,7 +212,7 @@ final class App {
                 showBriefly(.done, for: 1)
             }
         } else {
-            showBriefly(.notPasted, for: 5)
+            showBriefly(mw_leave_on_clipboard(text) ? .notPasted : Self.notCopied, for: 5)
         }
     }
 

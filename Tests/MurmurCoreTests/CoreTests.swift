@@ -80,6 +80,11 @@ func claudeOrCloud(_ heard: String, _ wanted: String) {
     ("Write to hello at brightbakery.in.", "Write to hello@brightbakery.in."),
     ("Write to hello@brightbakery dot in please.", "Write to hello@brightbakery.in please."),
     ("Look at example dot com.", "Look at example.com."),
+    ("Watch the video at example.com", "Watch the video at example.com"),
+    ("Download the new app at example dot com.", "Download the new app at example.com."),
+    ("Download Murmur at example.com.", "Download Murmur at example.com."),
+    ("I use sam at gmail dot com.", "I use sam@gmail.com."),
+    ("You can reach me on sam at example dot com.", "You can reach me on sam@example.com."),
     ("Go to brightbakery dot in.", "Go to brightbakery.in."),
     ("My color dot com page is up.", "My color.com page is up."),
     ("Look at the dot in the corner.", "Look at the dot in the corner."),
@@ -734,6 +739,40 @@ func leavesRealMedicalWordsAndNames(text: String) {
     #expect(book.learn(Change(heard: "10", meant: "20", previous: "around"), isEverydayWord: { _ in false }) == nil)
     book = try! JSONDecoder().decode(WordBook.self, from: Data(#"{"words":[],"fixes":[{"heard":"around 10","meant":"around 20"}],"evidence":{}}"#.utf8))
     #expect(book.apply(to: "It is around 10%.", isEverydayWord: { _ in true }) == "It is around 10%.")
+}
+
+@Test(arguments: [
+    ("The gap is 5 mm.", "The gap is 5 mm."),
+    ("It is 10 MM wide.", "It is 10 MM wide."),
+    ("Measure it in mm please.", "Measure it in mm please."),
+    ("It is 10 m wide and 20 g heavy.", "It is 10 m wide and 20 g heavy."),
+    ("Mm, yes.", "Yes."),
+    ("Zero point zero zero five.", "0.005."),
+    ("The code is four four two seven.", "The code is 4427."),
+    ("Call oh seven seven double four one two.", "Call 0774412."),
+    ("Oh one of them went.", "Oh one of them went."),
+    ("I want a double one.", "I want a double one."),
+    ("I met Yasmeen today.", "I met Yasmeen today."),
+    ("Amen.", "Amen."),
+    ("The end of this section is done.", "The end of this section is done."),
+    ("Ask Sarah Koston about it.", "Ask Sarah Koston about it."),
+    ("Sarah Koston called.", "Sarah Koston called."),
+    ("Please ask Zorvina Koston.", "Please ask Zorvina Koston."),
+    ("When you change it, it works.", "When you change it, it works."),
+    ("The ERR trap ran.", "The ERR trap ran."),
+    ("Why is going on holiday so expensive?", "Why is going on holiday so expensive?"),
+    ("Cloud is dark today.", "Cloud is dark today."),
+])
+func leavesPlainWordsAndNumbersAlone(_ heard: String, _ wanted: String) {
+    let everyday: (String) -> Bool = { !["yasmeen", "Yasmeen", "koston", "Koston", "zorvina", "Zorvina"].contains($0) }
+    #expect(Cleaner.clean(heard, book: WordBook(words: ["Claude"]), isEverydayWord: everyday) == wanted)
+}
+
+@Test func leavesAMedicineAloneWhenTwoSoundTheSame() {
+    let medical = Medical(words: [], drugs: ["Cefocef", "Zefocef"], lookAlikes: [])
+    #expect(medical.fix("Give sefosef now.", isEverydayWord: { $0 != "sefosef" }) == "Give sefosef now.")
+    let spellings = Medical(words: [], drugs: ["Aciclovir", "Acyclovir"], lookAlikes: [])
+    #expect(spellings.fix("Give asiklovir now.", isEverydayWord: { $0 != "asiklovir" }) == "Give Aciclovir now.")
 }
 
 @Test func leavesNoCommaBehindAFiller() {
