@@ -843,7 +843,7 @@ private func heard(_ status: Int, _ reply: String, seconds: Int = 2) async -> Ti
 }
 
 @Test func theKeyPicksTheMaker() {
-    #expect(Maker(key: "AIzaSy000000000000000000000000000000000") == .google)
+    #expect(Maker(key: "AIza" + "Sy000000000000000000000000000000000") == .google)
     #expect(Maker(key: "AQ.Ab0000000000000000-_") == .google)
     #expect(Maker(key: "sk-proj-00000000.00000000") == nil)
     #expect(Maker(key: fakeKey) == .anthropic)

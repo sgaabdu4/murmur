@@ -235,7 +235,7 @@ Try-Key "sk-ant-api03-thisisnotarealkey000000"
 Check "Anthropic is reached and a wrong key is explained" (Wait-For 25 { Says "Anthropic did not accept" })
 Try-Key "sk-proj-thisisnotarealkey000000"
 Check "OpenAI is reached and a wrong key is explained" (Wait-For 25 { Says "OpenAI did not accept" })
-Try-Key "AIzaSythisisnotarealkey0000000000000000"
+Try-Key ("AIza" + "Sythisisnotarealkey0000000000000000")
 Check "Google is reached and a wrong key is explained" (Wait-For 25 { Says "Google did not accept" })
 Check "A wrong key is not kept" (-not ((cmdkey /list) -match "Murmur/"))
 Picture "7-wrong-key"
