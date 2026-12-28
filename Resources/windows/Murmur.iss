@@ -42,6 +42,7 @@ Filename: "{app}\Murmur.exe"; Parameters: "--at-start"; Flags: nowait skipifnots
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/im Murmur.exe /f"; Flags: runhidden; RunOnceId: "Close"
+Filename: "{app}\Murmur.exe"; Parameters: "--forget-keys"; RunOnceId: "Forget"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Murmur"

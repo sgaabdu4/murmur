@@ -19,6 +19,15 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool CloseClipboard();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Secret {
+        public uint Flags, Type; public string Target, Comment; public long Written;
+        public uint Size; public IntPtr Blob; public uint Persist, Count; public IntPtr Attributes; public string Alias, User;
+    }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool CredWriteW(ref Secret secret, uint flags);
+    public static bool Keep(string target, string text) {
+        var one = new Secret { Type = 1, Target = target, Size = (uint)text.Length, Blob = Marshal.StringToHGlobalAnsi(text), Persist = 2, User = "Murmur" };
+        return CredWriteW(ref one, 0);
+    }
 }
 "@
 function Check($name, $ok, $detail = "") {
@@ -209,6 +218,23 @@ Start-Sleep 3
 Picture "4-settings"
 Check "Opening it twice keeps one copy" (@(Get-Process Murmur).Count -eq 1)
 
+function Try-Key($text) {
+    $add = Settings-Parts | Where-Object { $_.Current.Name -eq "Add" } | Sort-Object { $_.Current.BoundingRectangle.X } | Select-Object -First 1
+    $place = $add.Current.BoundingRectangle
+    Click ($place.X - $place.Width) ($place.Y + $place.Height / 2)
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait($text + "{ENTER}")
+}
+function Says($words) { [bool](Settings-Parts | Where-Object { $_.Current.Name -match $words }) }
+Try-Key "hello"
+Check "It turns away something that is not a key" (Wait-For 5 { Says "does not look like" })
+Try-Key "sk-ant-api03-thisisnotarealkey000000"
+Check "Anthropic is reached and a wrong key is explained" (Wait-For 25 { Says "Anthropic did not accept" })
+Try-Key "sk-proj-thisisnotarealkey000000"
+Check "OpenAI is reached and a wrong key is explained" (Wait-For 25 { Says "OpenAI did not accept" })
+Check "A wrong key is not kept" (-not ((cmdkey /list) -match "Murmur/"))
+Picture "7-wrong-key"
+
 $murmur.Refresh(); $busy = $murmur.TotalProcessorTime.TotalMilliseconds
 Start-Sleep 20
 $murmur.Refresh()
@@ -219,7 +245,22 @@ Check "It frees the model after two minutes" ($rested -and $full -gt 200MB) ("fr
 $again = Start-Process $Setup -ArgumentList "/VERYSILENT" -PassThru
 Check "Installing again finishes" ($again.WaitForExit(60000))
 Check "Installing again closes the old copy and opens the new one" (Wait-For 20 { $now = @(Get-Process Murmur -ErrorAction Ignore); $now.Count -eq 1 -and $now[0].Id -ne $murmur.Id })
+
+Get-Process Murmur | Stop-Process -Force
+Wait-For 10 { -not (Get-Process Murmur -ErrorAction Ignore) } | Out-Null
+Say "Can we meet on Thursday, no sorry, on Friday afternoon?" "$Out\clips\three.wav"
+$kept = [Hands]::Keep("Murmur/Anthropic", "sk-ant-api03-thisisnotarealkey000000")
+Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /list) -match "Murmur/Anthropic"))
+[IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{}}}')
+Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav`""
+Start-Sleep 5
+Check "A saved key shows only its ending" (Says "0000")
+Press-Talk; Start-Sleep 6; Press-Talk
+Check "It sends what was said, and says when the key is refused" (Wait-For 40 { Says "Anthropic did not accept" })
+Picture "8-refused"
+
 Start-Process "$env:LOCALAPPDATA\Programs\Murmur\unins000.exe" -ArgumentList "/VERYSILENT"
 Check "Removing it leaves nothing behind" (Wait-For 20 { -not (Test-Path $exe) -and -not (Test-Path $data) })
+Check "Removing it removes the saved key" (-not ((cmdkey /list) -match "Murmur/"))
 "$script:failed failed"
 exit $script:failed

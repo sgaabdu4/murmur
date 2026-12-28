@@ -23,7 +23,8 @@ enum Numbers {
         "platform", "room", "question", "opus", "sonnet", "haiku", "fable", "gpt",
     ]
 
-    static func isNumber(_ token: Token) -> Bool { ones[token.key] != nil || teens[token.key] != nil || tens[token.key] != nil }
+    static func value(_ word: String) -> Int? { ones[word] ?? teens[word] ?? tens[word] }
+    static func isNumber(_ token: Token) -> Bool { value(token.key) != nil }
 
     private struct Value {
         var text: String

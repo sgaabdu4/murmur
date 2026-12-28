@@ -178,30 +178,32 @@ final class App {
         let look = await Field.focused()
         do {
             let heard = try await transcriber.transcribe(samples, words: store.book.words)
-            let text = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
+            let plain = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
+            let outcome = pastes && !look.isPassword ? await store.tidied(plain) : .kept
+            let text = outcome.text ?? plain
             last = (samples, heard, text)
-            let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: text)
+            let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: plain, tidied: outcome.text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
             guard pastes else {
                 return showBriefly(mw_leave_on_clipboard(text) ? .notPasted : Self.notCopied, for: 60)
             }
-            write(text, into: app, after: look.before, clip: clip, learns: !look.isPassword)
+            write(text, into: app, after: look.before, clip: clip, learns: !look.isPassword, wasRefused: outcome.wasRefused)
         } catch {
-            if !look.isPassword { _ = keep(samples, heard: "", wrote: "") }
+            if !look.isPassword { _ = keep(samples, heard: "", wrote: "", tidied: nil) }
             showBriefly(.message("That didn't work. Please try again."), for: 4)
         }
     }
 
-    private func keep(_ samples: [Float], heard: String, wrote: String) -> Int? {
+    private func keep(_ samples: [Float], heard: String, wrote: String, tidied: String?) -> Int? {
         guard store.choices.keepsDay else { return nil }
         let id = Diary.id(for: Date())
-        Task { [store] in try? await store.diary.save(samples, heard: heard, wrote: wrote, id: id) }
+        Task { [store] in try? await store.diary.save(samples, heard: heard, wrote: wrote, tidied: tidied, id: id) }
         return id
     }
 
     private static let notCopied = Pill.State.message("That could not be pasted. Please try again.")
 
-    private func write(_ text: String, into app: UInt32, after before: Character?, clip: Int?, learns: Bool) {
+    private func write(_ text: String, into app: UInt32, after before: Character?, clip: Int?, learns: Bool, wasRefused: Bool) {
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
         if mw_paste(needsSpace ? " " + text : text, app) {
             if learns { learner.watch(text, clip: clip) }
@@ -209,7 +211,7 @@ final class App {
                 waitingToShow = nil
                 showBriefly(.learned(fix), for: 5)
             } else {
-                showBriefly(.done, for: 1)
+                wasRefused ? showBriefly(.message("Not tidied. See settings."), for: 3) : showBriefly(.done, for: 1)
             }
         } else {
             showBriefly(mw_leave_on_clipboard(text) ? .notPasted : Self.notCopied, for: 5)

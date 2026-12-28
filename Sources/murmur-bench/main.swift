@@ -46,7 +46,7 @@ let settings = ProcessInfo.processInfo.environment
 if let quiet = settings["QUIET"].flatMap(Double.init) { tuning.quietAround = quiet }
 let names = settings["WORDS"]?.components(separatedBy: ",") ?? ["Claude", "Codex", "Abid", "Abdul", "Gafoor"]
 guard args.count >= 3 else {
-    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench write HEARD.json WRITTEN.json\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench score CASES.tsv HEARD.json [show]")
+    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench write HEARD.json WRITTEN.json\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench tidy anthropic|openAI SAID.json WROTE.json (the key comes from the environment)\nmurmur-bench score CASES.tsv HEARD.json [show]")
     exit(2)
 }
 
@@ -104,6 +104,27 @@ if args[0] == "hear" {
     book.ownNames = Set(NSFullUserName().split(separator: " ").map(String.init))
     let written = heard.mapValues { Cleaner.clean($0, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } }) }
     try JSONEncoder().encode(written).write(to: URL(filePath: args[2]))
+} else if args[0] == "tidy" {
+    let maker = Maker(rawValue: args[1])!
+    let key = settings[maker == .anthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"]!
+    let said = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(filePath: args[2])))
+    let tidy = Tidy(send: Web.send)
+    guard case .model(let model) = await tidy.newest(for: maker, key: key) else { exit(1) }
+    var all: [[String]] = []
+    var times: [Duration] = []
+    for text in said {
+        let from = ContinuousClock.now
+        switch await tidy.tidy(text, with: maker, model: model, key: key, names: names) {
+        case .tidied(let better): all.append([text, better, "tidied"])
+        case .kept: all.append([text, text, "kept"])
+        case .refused(let why): all.append([text, text, why])
+        case .gone: all.append([text, text, "gone"])
+        }
+        times.append(ContinuousClock.now - from)
+    }
+    try JSONEncoder().encode(all).write(to: URL(filePath: args[3]))
+    times.sort()
+    print("\(model): \(all.count) texts, \(all.count { $0[2] == "tidied" }) tidied, middle time \(times[times.count / 2]), slowest \(times.last!)")
 } else if args[0] == "scan" {
     let book = WordBook(words: args[2].components(separatedBy: ","))
     let lines = try String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n").map(String.init)

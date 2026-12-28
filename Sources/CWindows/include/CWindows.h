@@ -27,6 +27,15 @@ char *mw_data_folder(void);
 char *mw_app_folder(void);
 char *mw_user_name(void);
 
+// Web
+// Gives back the status, or 0 when nobody answered in time.
+int32_t mw_ask(const char *host, const char *path, const char *headers, const char *body, double seconds, char **reply);
+
+// Secrets, kept in Windows Credential Manager for this person on this PC
+bool mw_secret_save(const char *name, const char *text);
+char *mw_secret_read(const char *name);
+void mw_secret_remove(const char *name);
+
 // Microphone, 16 kHz mono
 typedef void (*MwSound)(void *context, const float *samples, int32_t count);
 void *mw_microphone_start(const char *id, MwSound sound, void *context);
@@ -78,10 +87,16 @@ typedef struct {
     const char *problem;
     const char *words;
     const char *fixes;
+    // Tidying with AI. The maker is 0 for Anthropic, 1 for OpenAI and -1 for none. An ending is empty when there is no key.
+    bool tidies, checks_key;
+    int32_t maker;
+    const char *endings[2];
+    const char *tidy_problem;
 } MwSettings;
 typedef enum {
     MW_SET_KEY, MW_SET_MICROPHONE, MW_SET_TAIL, MW_SET_START, MW_SET_UPDATES, MW_SET_KEEPS_DAY,
-    MW_ADD_WORD, MW_REMOVE_WORD, MW_REMOVE_FIX, MW_TRY_AGAIN
+    MW_ADD_WORD, MW_REMOVE_WORD, MW_REMOVE_FIX, MW_TRY_AGAIN,
+    MW_SET_TIDIES, MW_SET_MAKER, MW_ADD_KEY, MW_REMOVE_KEY
 } MwEdit;
 void mw_settings_show(const MwSettings *settings, void (*edited)(MwEdit edit, const char *text, double number));
 void mw_settings_update(const MwSettings *settings);

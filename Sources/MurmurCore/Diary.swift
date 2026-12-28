@@ -6,6 +6,7 @@ public actor Diary {
         public var when: Date
         public var heard: String
         public var wrote: String
+        public var tidied: String?
         public var fixes: [Change] = []
     }
 
@@ -16,7 +17,7 @@ public actor Diary {
 
     public static func id(for date: Date) -> Int { Int(date.timeIntervalSince1970 * 1000) }
 
-    public func save(_ samples: [Float], heard: String, wrote: String, id: Int) throws {
+    public func save(_ samples: [Float], heard: String, wrote: String, tidied: String? = nil, id: Int) throws {
         try? deleteOld()
         guard !samples.isEmpty else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -25,7 +26,7 @@ public actor Diary {
         noBackup.isExcludedFromBackup = true
         try place.setResourceValues(noBackup)
         try Self.write(samples, to: sound(id))
-        try write(Entry(when: Date(timeIntervalSince1970: Double(id) / 1000), heard: heard, wrote: wrote), id)
+        try write(Entry(when: Date(timeIntervalSince1970: Double(id) / 1000), heard: heard, wrote: wrote, tidied: tidied), id)
     }
 
     public func add(fixes: [Change], to id: Int) throws {
