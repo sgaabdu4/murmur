@@ -268,16 +268,21 @@ Wait-For 10 { -not (Get-Process Murmur -ErrorAction Ignore) } | Out-Null
 Say "Can we meet on Thursday, no sorry, on Friday afternoon?" "$Out\clips\three.wav"
 $kept = [Hands]::Keep("Murmur/Anthropic", "sk-ant-api03-thisisnotarealkey000000")
 Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /list) -match "Murmur/Anthropic"))
-[IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{}}}')
+[IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{},"costs":{"anthropic":1.35}}}')
 Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav`""
 Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
 function Switch-Tidying {
     [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
     $script:item = $null
+    $script:label = "no menu"
     Wait-For 10 {
-        $menu = $kinds::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition $kinds::ClassNameProperty, "#32768"))
-        if ($menu) { $script:item = $menu.FindFirst("Descendants", (New-Object System.Windows.Automation.PropertyCondition $kinds::NameProperty, "Tidy with AI")) }
+        $menu = [Hands]::FindWindow("#32768", [NullString]::Value)
+        if ($menu -ne [IntPtr]::Zero) {
+            $lines = @($kinds::FromHandle($menu).FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition))
+            $script:label = ($lines | ForEach-Object { $_.Current.Name + " " + $_.Current.AcceleratorKey }) -join ", "
+            $script:item = $lines | Where-Object { $_.Current.Name -match "^Tidy with AI" } | Select-Object -First 1
+        }
         [bool]$script:item
     } | Out-Null
     Picture "8-menu"
@@ -288,7 +293,8 @@ function Switch-Tidying {
 function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -match "`"isOn`"\s*:\s*$on" } catch { $false } }
 Switch-Tidying
 $off = Wait-For 10 { Tidies "false" }
-Check "The icon menu turns tidying off" $off
+Check "The icon menu turns tidying off" $off $script:label
+Check "The icon menu shows what it has cost" ($script:label -match "\$1\.35") $script:label
 Switch-Tidying
 Check "The icon menu turns tidying on again" ($off -and (Wait-For 10 { Tidies "true" }))
 Press-Talk; Start-Sleep 6; Press-Talk

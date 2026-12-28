@@ -59,6 +59,7 @@ Murmur works fully without this. If you add your own Anthropic, OpenAI or Gemini
 - **Your key picks the model.** Anthropic uses Claude Haiku and OpenAI uses GPT Luna, always the newest one. With more than one key, you choose.
 - **Gemini also listens.** With a Gemini key, Murmur sends the recording itself to Google's Gemini Helium, but only when it is not sure what it heard. This fixes the most mistakes, and is the only choice that sends your voice.
 - **Easy to turn off.** Click **Tidy with AI** in the menu of the Murmur icon. Your key stays for next time.
+- **See what it costs.** The same menu shows roughly what each company has cost you so far, in US dollars. Murmur works it out from prices listed in December 2026, so the bill from the company is the one to trust.
 - **Only when it helps.** Short dictations that already read well are not sent.
 - **Checked before it is typed.** If the answer is late, or it loses a number or a "not", or changes too much, Murmur types its own text instead. No check catches everything, so read back anything important.
 - **It costs little.** About 4 to 7 US cents for every 1,000 short dictations sent, paid to the company whose key you use. A newer model may be priced differently. It adds a little under a second to a typical one. Gemini costs more, about 1 US dollar for every 1,000 dictations, and adds one to two seconds to the ones it hears.

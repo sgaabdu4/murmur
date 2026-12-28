@@ -3,6 +3,8 @@
 #include <shellapi.h>
 #include <wtsapi32.h>
 #include <atomic>
+#include <sstream>
+#include <vector>
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -20,7 +22,8 @@ std::atomic<bool> waking{false};
 void (*wakeSwift)(void) = nullptr;
 void (*menuChosen)(MwMenu) = nullptr;
 void (*wentAway)(void) = nullptr;
-bool hasUpdates = false, hasTidyKey = false, tidies = false;
+bool hasUpdates = false;
+std::vector<std::wstring> tidyModels;
 UINT taskbarMade = 0;
 HICON icon = nullptr;
 
@@ -55,7 +58,9 @@ void showTray(DWORD action) {
 void showMenu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_SETTINGS, L"Words and settings…");
-    if (hasTidyKey) AppendMenuW(menu, MF_STRING | (tidies ? MF_CHECKED : MF_UNCHECKED), 1 + MW_MENU_TIDY, L"Tidy with AI");
+    if (tidyModels.size() > 1) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    for (size_t i = 0; i < tidyModels.size(); i++) AppendMenuW(menu, MF_STRING | (tidyModels[i][0] == L'+' ? MF_CHECKED : MF_UNCHECKED), 1 + MW_MENU_TIDY + i, tidyModels[i].c_str() + 1);
+    if (tidyModels.size() > 1) AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_MISTAKE, L"Save last dictation as a mistake");
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_RECORDINGS, L"Show saved recordings");
     if (hasUpdates) AppendMenuW(menu, MF_STRING, 1 + MW_MENU_UPDATES, L"Check for updates…");
@@ -190,9 +195,10 @@ void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item)) {
     showTray(NIM_ADD);
 }
 
-void mw_tray_set_tidying(bool has_key, bool on) {
-    hasTidyKey = has_key;
-    tidies = on;
+void mw_tray_set_tidying(const char *models) {
+    tidyModels.clear();
+    std::wistringstream lines(wide(models));
+    for (std::wstring line; std::getline(lines, line);) tidyModels.push_back(line);
 }
 
 bool mw_opens_at_start(void) {

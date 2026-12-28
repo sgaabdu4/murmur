@@ -23,7 +23,14 @@ public struct Tidy: Sendable {
     public typealias Send = @Sendable (Ask) async throws -> (status: Int, reply: Data)
 
     let send: Send
-    public init(send: @escaping Send) { self.send = send }
+    /// "spent" is told what each paid answer cost, in US dollars.
+    public init(send: @escaping Send, spent: (@Sendable (Maker, Double) -> Void)? = nil) {
+        self.send = { ask in
+            let answer = try await send(ask)
+            if ask.body != nil, answer.status == 200, let cost = ask.maker.cost(of: answer.reply) { spent?(ask.maker, cost) }
+            return answer
+        }
+    }
 
     public func tidy(_ text: String, with maker: Maker, model: String, key: String, names: [String]) async -> Outcome {
         guard Self.isWorthwhile(text) else { return .kept }

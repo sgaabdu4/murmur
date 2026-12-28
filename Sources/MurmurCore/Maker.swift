@@ -120,6 +120,16 @@ public enum Maker: String, CaseIterable, Codable, CodingKeyRepresentable, Identi
         return dated.sorted { $0.date > $1.date }.map(\.id)
     }
 
+    /// US dollars for a million tokens, as listed on 28 December 2026.
+    private var price: (read: Double, written: Double) { self == .google ? (1.5, 7.5) : (0.1, 0.5) }
+
+    func cost(of reply: Data) -> Double? {
+        let all = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]
+        guard let used = all?[self == .google ? "usageMetadata" : "usage"] as? [String: Any] else { return nil }
+        func count(_ names: String...) -> Double { names.reduce(0) { $0 + (used[$1] as? Double ?? 0) } }
+        return (count("input_tokens", "promptTokenCount") * price.read + count("output_tokens", "candidatesTokenCount", "thoughtsTokenCount") * price.written) / 1_000_000
+    }
+
     /// Nothing when the answer was refused or cut short.
     func text(in reply: Data) -> String? {
         guard let all = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] else { return nil }

@@ -51,7 +51,9 @@ final class Store {
         }
     }
     var tidyProblem: String?
-    private let tidy = Tidy(send: Web.send)
+    @ObservationIgnored private lazy var tidy = Tidy(send: Web.send) { [weak self] maker, dollars in
+        Task { @MainActor in self?.tidying.spend(dollars, on: maker) }
+    }
     let diary = Diary(folder: Store.folder.appending(path: "last-day"))
     var opensAtLogin: Bool {
         didSet {

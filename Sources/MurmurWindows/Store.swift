@@ -25,7 +25,9 @@ final class Store {
     var tidying: TidyChoice { choices.tidying ?? TidyChoice() }
     private var tidyProblem: String? { didSet { show() } }
     private var checksKey = false { didSet { show() } }
-    private let tidy = Tidy(send: Web.send)
+    private lazy var tidy = Tidy(send: Web.send) { [weak self] maker, dollars in
+        Task { @Screen in self?.spend(dollars, on: maker) }
+    }
     let diary = Diary(folder: Folder.url("last-day"))
     var tryAgain: () -> Void = {}
 
@@ -93,8 +95,14 @@ final class Store {
         changeTidying { $0.add(maker, key: key, model: model) }
     }
 
-    func showTidyingInMenu() { mw_tray_set_tidying(tidying.maker != nil, tidying.isOn) }
-    func switchTidying() { changeTidying { $0.isOn.toggle() } }
+    func showTidyingInMenu() { mw_tray_set_tidying(tidying.menu.map { ($0.isUsed ? "+" : "-") + $0.title + "\t" + $0.cost }.joined(separator: "\n")) }
+    func pickTidying(_ place: Int) { if tidying.menu.indices.contains(place) { changeTidying { $0.pick($0.menu[place].maker) } } }
+
+    private func spend(_ dollars: Double, on maker: Maker) {
+        var new = tidying
+        new.spend(dollars, on: maker)
+        choices.tidying = new
+    }
 
     private func changeTidying(_ edit: (inout TidyChoice) -> Void) {
         var new = tidying

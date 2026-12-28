@@ -85,7 +85,7 @@ final class App {
     private func chose(_ kind: MwMenu.RawValue) {
         switch MwMenu(rawValue: kind) {
         case MW_MENU_SETTINGS: store.openSettings()
-        case MW_MENU_TIDY: store.switchTidying()
+        case MW_MENU_TIDY, MW_MENU_TIDY_SECOND, MW_MENU_TIDY_THIRD: store.pickTidying(Int(kind) - Int(MW_MENU_TIDY.rawValue))
         case MW_MENU_UPDATES: mw_updates_check()
         case MW_MENU_MISTAKE: saveMistake()
         case MW_MENU_RECORDINGS: mw_show_folder(Folder.data)
