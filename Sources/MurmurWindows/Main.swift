@@ -33,12 +33,12 @@ enum Main {
         do {
             if !Transcriber.isDownloaded { try await Transcriber.download { _ in } }
             let transcriber = Transcriber()
-            let book = WordBook()
+            let book = WordBook(words: (value(after: "--words") ?? "").split(separator: ",").map(String.init))
             var all: [String: [String]] = [:]
             for sound in try FileManager.default.contentsOfDirectory(at: URL(filePath: folder), includingPropertiesForKeys: nil) where sound.pathExtension == "wav" {
                 let samples = try Diary.read(sound)
                 let from = ContinuousClock.now
-                let heard = try await transcriber.transcribe(samples)
+                let heard = try await transcriber.transcribe(samples, words: book.words)
                 let took = ContinuousClock.now - from
                 all[sound.lastPathComponent] = [heard, Cleaner.clean(heard, book: book, isEverydayWord: { mw_is_everyday($0) }), "\(took)"]
             }

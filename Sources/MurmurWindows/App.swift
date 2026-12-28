@@ -177,7 +177,7 @@ final class App {
         pill.state = .working
         let look = await Field.focused()
         do {
-            let heard = try await transcriber.transcribe(samples)
+            let heard = try await transcriber.transcribe(samples, words: store.book.words)
             let text = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
             last = (samples, heard, text)
             let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: text)

@@ -15,7 +15,8 @@ void mw_free(char *text);
 typedef struct { double from, to; } MwSpan;
 typedef struct { char *text; MwSpan *words; int32_t count; } MwHeard;
 void *mw_speech_open(const char *folder, const char *model, int32_t threads, char **problem);
-bool mw_speech_run(void *speech, const float *samples, int32_t count, MwHeard *heard, char **problem);
+// It leans towards the listed names, one on each line, when it is not sure what it heard.
+bool mw_speech_run(void *speech, const float *samples, int32_t count, const char *names, MwHeard *heard, char **problem);
 void mw_heard_free(MwHeard *heard);
 void mw_speech_close(void *speech);
 
