@@ -51,6 +51,7 @@ Engine engine;
 struct Speech {
     transcribe_model *model = nullptr;
     transcribe_session *session = nullptr;
+    static bool isStuck(transcribe_status status) { return status == TRANSCRIBE_ERR_OUTPUT_TRUNCATED || status == TRANSCRIBE_ERR_OUTPUT_REPETITION; }
     ~Speech() {
         if (session) engine.transcribe_session_free(session);
         if (model) engine.transcribe_model_free(model);
@@ -88,9 +89,14 @@ bool mw_speech_run(void *handle, const float *samples, int32_t count, MwHeard *h
     engine.transcribe_run_params_init(&params);
     params.language = "en";
     params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD;
-    params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM;
-    auto status = engine.transcribe_run(speech->session, samples, count, &params);
-    if (status != TRANSCRIBE_OK) {
+    // The model can get stuck repeating a word. Its other style often gets it out, and part of the words is better than none.
+    auto status = TRANSCRIBE_OK;
+    for (auto style : {TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM}) {
+        params.transcript_style = style;
+        status = engine.transcribe_run(speech->session, samples, count, &params);
+        if (!Speech::isStuck(status)) break;
+    }
+    if (status != TRANSCRIBE_OK && !Speech::isStuck(status)) {
         *problem = copied(std::string(engine.transcribe_status_string(status)));
         return false;
     }

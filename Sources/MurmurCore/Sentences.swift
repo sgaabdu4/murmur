@@ -17,8 +17,8 @@ enum Sentences {
         "need", "want", "started",
     ]
 
-    static func tidy(_ tokens: [Token]) -> [Token] {
-        var tokens = joinLeftovers(tokens)
+    static func tidy(_ spoken: [Token]) -> [Token] {
+        var tokens = spoken
         var start = 0
         for i in tokens.indices {
             if tokens[i].after == ",", i + 3 < tokens.count, i - start >= 3, starters.contains(tokens[i + 1].key), tokens[i + 1].before.isEmpty,
@@ -32,20 +32,6 @@ enum Sentences {
         }
         return tokens
     }
-
-    private static func joinLeftovers(_ tokens: [Token]) -> [Token] {
-        var tokens = tokens
-        for i in tokens.indices.dropLast(3) where i > 0 && [".", "?"].contains(tokens[i].after) && Questions.endsSentence(tokens[i]) {
-            let next = tokens[(i + 1)...(i + 3)].map(\.key)
-            let isReason = next[0] == "so" && people.contains(next[1]) && ["can", "could", "don't", "won't"].contains(next[2])
-            guard isReason || (next[0] == "from" && next[1] == "what"), tokens[i + 1].after.isEmpty, tokens[i + 1].before.isEmpty else { continue }
-            tokens[i].after = isReason ? "," : ""
-            tokens[i + 1].word = tokens[i + 1].word.lowercased()
-        }
-        return tokens
-    }
-
-    private static let people: Set<String> = ["i", "we", "you", "they", "he", "she", "it"]
 
     private static func isWhole(_ clause: ArraySlice<Token>) -> Bool {
         var keys = clause.map(\.key)

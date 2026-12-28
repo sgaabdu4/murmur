@@ -91,19 +91,21 @@ public let longestRecording: TimeInterval = 1800
 public struct TailWatcher: Sendable {
     public var least: Double
     public var most: Double
-    static let quietNeeded = 0.45
+    static let quietNeeded = 0.45, clearlyQuiet = 0.6, soonest = 0.2
+    public static let looksBack = Sound.rate * 20
 
     public init(least: Double) {
         self.least = least
         most = least + 3
     }
 
-    public func isDone(samples: [Float], stoppedAt: Int) -> Bool {
-        let since = Double(samples.count - stoppedAt) / Double(Sound.rate)
-        if since < least { return false }
+    /// Quiet from before the key was let go counts too, so a finished sentence ends early. Someone who chose a longer wait always gets it.
+    public func isDone(recent: [Float], sinceStop: Int) -> Bool {
+        let since = Double(sinceStop) / Double(Sound.rate)
         if since >= most { return true }
-        let recent = Array(samples.suffix(Int(Self.quietNeeded * Double(Sound.rate))))
-        guard let line = Sound.speechLine(Array(samples.suffix(Sound.rate * 20))) else { return true }
-        return Sound.frames(recent).filter { $0 > line }.count < 3
+        if since < min(least, least <= 1 ? Self.soonest : least) { return false }
+        guard let line = Sound.speechLine(recent) else { return since >= least }
+        let needed = since < least ? Self.clearlyQuiet : Self.quietNeeded
+        return Sound.frames(Array(recent.suffix(Int(needed * Double(Sound.rate))))).filter { $0 > line }.count < 3
     }
 }

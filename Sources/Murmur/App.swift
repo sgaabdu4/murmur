@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.problem = nil
         store.speech = needsDownload ? .downloading(0) : .preparing
         do {
-            try await transcriber.load(words: store.book.words) { part in
+            try await transcriber.load { part in
                 guard needsDownload else { return }
                 Task { @MainActor [store = self.store] in
                     guard case .downloading = store.speech else { return }
@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pill.reset()
         pill.state = .listening
         showPill()
-        Task { try? await transcriber.load(words: store.book.words) }
+        Task { try? await transcriber.load() }
         starting = Task {
             do {
                 try await recorder.start(microphone: store.microphone)
@@ -205,9 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard await starting?.value == true else { return }
         pill.state = .finishing
         let tail = TailWatcher(least: store.tail)
-        let stoppedAt = await recorder.soFar().count
+        let stoppedAt = await recorder.count()
         let limit = Date().addingTimeInterval(tail.most + 1)
-        while pastes, !tail.isDone(samples: await recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
+        while pastes, !tail.isDone(recent: await recorder.recent(), sinceStop: await recorder.count() - stoppedAt), Date() < limit {
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()
@@ -215,9 +215,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pill.state = .working
         do {
             let heard = try await transcriber.transcribe(samples, words: store.book.words)
-            let text = Cleaner.clean(heard.text, book: store.book, soundsLike: heard.soundsLike, isEverydayWord: Store.isEveryday)
-            last = (samples, heard.text, text)
-            let clip = keep(samples, heard: heard.text, wrote: text)
+            let text = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
+            last = (samples, heard, text)
+            let clip = keep(samples, heard: heard, wrote: text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
             guard pastes else {
                 Paster.leave(text)

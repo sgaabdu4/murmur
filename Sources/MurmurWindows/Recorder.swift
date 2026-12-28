@@ -32,7 +32,8 @@ final class Recorder: @unchecked Sendable {
         }
     }
 
-    func soFar() -> [Float] { lock.withLock { samples } }
+    var count: Int { lock.withLock { samples.count } }
+    var recent: [Float] { lock.withLock { Array(samples.suffix(TailWatcher.looksBack)) } }
 
     func stop() async -> [Float] {
         await withCheckedContinuation { done in

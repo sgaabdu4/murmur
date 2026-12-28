@@ -23,8 +23,6 @@ enum Numbers {
         "platform", "room", "question", "opus", "sonnet", "haiku", "fable", "gpt",
     ]
 
-    private static let models: Set<String> = ["opus", "sonnet", "haiku", "fable", "gpt", "version"]
-
     static func isNumber(_ token: Token) -> Bool { ones[token.key] != nil || teens[token.key] != nil || tens[token.key] != nil }
 
     private struct Value {
@@ -34,26 +32,7 @@ enum Numbers {
         var isLoneOne = false
     }
 
-    /// Parakeet can end a sentence inside a number: "four. Thirty p.m." and "Opus five. Six".
-    private static func mended(_ tokens: [Token]) -> [Token] {
-        var tokens = tokens
-        for i in tokens.indices.dropLast() where tokens[i].after == "." {
-            guard let first = ones[tokens[i].key] ?? teens[tokens[i].key], let second = small(tokens, from: i + 1)?.number else { continue }
-            let end = i + 2
-            if (1...12).contains(first), (10...59).contains(second), end < tokens.count, halfDays[tokens[end].key] != nil {
-                tokens[i].after = ""
-            } else if i > 0, models.contains(tokens[i - 1].key), first < 10, second < 10 {
-                tokens[i].word = "\(first).\(second)"
-                tokens[i].after = tokens[i + 1].after
-                tokens.remove(at: i + 1)
-                break
-            }
-        }
-        return tokens
-    }
-
-    static func write(_ spoken: [Token]) -> [Token] {
-        let tokens = mended(spoken)
+    static func write(_ tokens: [Token]) -> [Token] {
         var result: [Token] = []
         var i = 0
         while i < tokens.count {
@@ -95,11 +74,7 @@ enum Numbers {
                 value.used += 1
                 end = next
             }
-            if let number = value.number, number < 10, let letter = result.last, letter.key == "t", letter.after.isEmpty {
-                result[result.count - 1] = Token(before: letter.before, word: "T\(number)", after: end.after)
-            } else {
-                result.append(Token(before: tokens[i].before, word: value.text, after: end.after))
-            }
+            result.append(Token(before: tokens[i].before, word: value.text, after: end.after))
             i += value.used
         }
         return result
