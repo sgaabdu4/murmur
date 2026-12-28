@@ -42,11 +42,11 @@ actor Transcriber {
         sleepLater()
     }
 
-    func transcribe(_ samples: [Float]) async throws -> String {
+    func transcribe(_ samples: [Float], words: [String] = []) async throws -> String {
         let speech = try ready()
         defer { sleepLater() }
         let listening = Listening(quietAround: 0.1, ignoresNoise: true)
-        return try await listening.hear(samples, write: { try Self.write($0, speech) })?.text ?? ""
+        return try await listening.hear(samples, write: { try Self.write($0, words.joined(separator: "\n"), speech) })?.text ?? ""
     }
 
     private func ready() throws -> Open {
@@ -61,10 +61,10 @@ actor Transcriber {
         return made
     }
 
-    private static func write(_ samples: [Float], _ open: Open) throws -> Result {
+    private static func write(_ samples: [Float], _ words: String, _ open: Open) throws -> Result {
         var heard = MwHeard()
         var problem: UnsafeMutablePointer<CChar>?
-        guard mw_speech_run(open.speech, samples, Int32(samples.count), &heard, &problem) else {
+        guard mw_speech_run(open.speech, samples, Int32(samples.count), words, &heard, &problem) else {
             throw Problem(text: taken(problem) ?? "The speech model stopped.")
         }
         defer { mw_heard_free(&heard) }

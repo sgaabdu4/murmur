@@ -1,0 +1,264 @@
+diff --git a/src/arch/cohere_v2/capabilities.cpp b/src/arch/cohere_v2/capabilities.cpp
+index c0e9d5b..3c92492 100644
+--- a/src/arch/cohere_v2/capabilities.cpp
++++ b/src/arch/cohere_v2/capabilities.cpp
+@@ -21,6 +21,7 @@ void apply_family_invariants(transcribe_model & model) {
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_CANCELLATION, true);
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_LONG_FORM, true);
+     transcribe::set_feature(&model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE, true);
++    transcribe::set_feature(&model, TRANSCRIBE_FEATURE_VOCABULARY, true);
+ }
+ 
+ }  // namespace transcribe::cohere_v2
+diff --git a/src/arch/cohere_v2/cohere_v2.h b/src/arch/cohere_v2/cohere_v2.h
+index d171208..7af584b 100644
+--- a/src/arch/cohere_v2/cohere_v2.h
++++ b/src/arch/cohere_v2/cohere_v2.h
+@@ -19,6 +19,7 @@
+ 
+ #pragma once
+ 
++#include "lean.h"
+ #include "ggml-backend.h"
+ #include "ggml.h"
+ #include "text.h"
+@@ -102,6 +103,7 @@ struct CohereV2Session final : public transcribe_session {
+     std::vector<float>                    mel_buf;
+     // Decoder caches, reused across runs / chunks (index = batch stream).
+     std::vector<std::unique_ptr<KvCache>> caches;
++    Lean                                  lean;
+ 
+     CohereV2Session() = default;
+     ~CohereV2Session() override;
+diff --git a/src/arch/cohere_v2/lean.h b/src/arch/cohere_v2/lean.h
+new file mode 100644
+index 0000000..767ae60
+--- /dev/null
++++ b/src/arch/cohere_v2/lean.h
+@@ -0,0 +1,69 @@
++// arch/cohere_v2/lean.h - leans the greedy decoder towards the caller's
++// vocabulary. A term's first piece gets a small help once it is long enough to
++// be telling, the following pieces a larger one, and a finished term is kept
++// from running on into a longer word.
++
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace transcribe::cohere_v2 {
++
++struct Lean {
++    static constexpr float kStart = 3.0f, kWeak = 4.0f, kStrong = 10.0f;
++    static constexpr int   kSureLetters = 3;
++
++    struct Term {
++        std::vector<int32_t> ids;
++        std::vector<int>     letters;  // letters in ids[0..i]
++        bool                 opens = true;  // false: may finish the term, never starts it
++    };
++
++    std::vector<std::string> source;
++    std::vector<Term>        terms;
++    std::vector<int32_t>     carrying_on;  // pieces that extend the word before them
++
++    bool empty() const { return terms.empty(); }
++
++    static bool ends_with(const std::vector<int32_t> & written, const std::vector<int32_t> & ids, size_t n) {
++        return written.size() >= n && std::equal(ids.begin(), ids.begin() + static_cast<long>(n),
++                                                 written.end() - static_cast<long>(n));
++    }
++
++    void adjust(const std::vector<int32_t> & written, std::vector<float> & logits) const {
++        std::vector<std::pair<int32_t, float>> raises;
++        bool                                   whole = false;
++        for (const Term & t : terms) {
++            const size_t n = t.ids.size();
++            whole          = whole || (n > 1 && ends_with(written, t.ids, n));
++            for (size_t done = t.opens ? 0 : 1; done < n; ++done) {
++                if (!ends_with(written, t.ids, done)) {
++                    continue;
++                }
++                const bool  sure  = t.letters[done == 0 ? 0 : done - 1] >= kSureLetters;
++                const float extra = done == 0 ? (sure ? kStart : 0.0f) : (sure ? kStrong : kWeak);
++                const auto  at    = std::find_if(raises.begin(), raises.end(),
++                                                 [&](const auto & r) { return r.first == t.ids[done]; });
++                if (at == raises.end()) {
++                    raises.emplace_back(t.ids[done], extra);
++                } else {
++                    at->second = std::max(at->second, extra);
++                }
++            }
++        }
++        if (whole) {
++            for (const int32_t id : carrying_on) {
++                logits[static_cast<size_t>(id)] -= kStrong;
++            }
++        }
++        for (const auto & [id, extra] : raises) {
++            logits[static_cast<size_t>(id)] += extra;
++        }
++    }
++};
++
++}  // namespace transcribe::cohere_v2
+diff --git a/src/arch/cohere_v2/model.cpp b/src/arch/cohere_v2/model.cpp
+index c4386b3..069b35e 100644
+--- a/src/arch/cohere_v2/model.cpp
++++ b/src/arch/cohere_v2/model.cpp
+@@ -26,6 +26,7 @@
+ #include "transcribe-log.h"
+ #include "transcribe-mel.h"
+ #include "transcribe-meta.h"
++#include "transcribe-prompting.h"
+ #include "weights.h"
+ 
+ #include <algorithm>
+@@ -516,6 +517,54 @@ DumpLevel resolve_dump_level() {
+     return DumpLevel::None;
+ }
+ 
++// Splits the vocabulary into the pieces the decoder writes. A small-letter
++// spelling may finish a term ("codecs" and "Codex" open differently) but never
++// starts one.
++void set_vocabulary(Lean & lean, const TextProcessor & text, const transcribe_run_params * params) {
++    std::vector<std::string> source = transcribe::prompting::terms(params);
++    if (source == lean.source) {
++        return;
++    }
++    lean.source = std::move(source);
++    lean.terms.clear();
++    const auto add = [&](const std::string & word, bool opens) {
++        Lean::Term term;
++        term.ids     = text.encode(word);
++        term.opens   = opens;
++        int  letters = 0;
++        for (const int32_t id : term.ids) {
++            std::string piece = text.token(id);
++            for (size_t at; (at = piece.find("\xE2\x96\x81")) != std::string::npos;) {
++                piece.erase(at, 3);
++            }
++            letters += static_cast<int>(
++                std::count_if(piece.begin(), piece.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; }));
++            term.letters.push_back(letters);
++        }
++        if (!term.ids.empty()) {
++            lean.terms.push_back(std::move(term));
++        }
++    };
++    for (const std::string & word : lean.source) {
++        add(word, true);
++        if (word.find(' ') == std::string::npos) {
++            std::string small = word;
++            std::transform(small.begin(), small.end(), small.begin(),
++                           [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
++            add(small, false);
++        }
++    }
++    if (lean.carrying_on.empty()) {
++        for (int32_t id = 0; id < text.n_tokens(); ++id) {
++            const std::string & piece = text.token(id);
++            // A lone "s" is left out, so a term can still be a plural.
++            if (!piece.empty() && ((piece[0] | 32) >= 'a' && (piece[0] | 32) <= 'z') && piece != "s") {
++                lean.carrying_on.push_back(id);
++            }
++        }
++    }
++}
++
+ transcribe_status make_run_config(CohereV2Session *             s,
+                                   CohereV2Model *               m,
+                                   const transcribe_run_params * params,
+@@ -826,8 +875,23 @@ struct DecodeRequest {
+     ggml_type                    kv_type   = GGML_TYPE_F32;
+     DumpLevel                    dump      = DumpLevel::None;  // single stream only
+     bool                         long_form = false;
++    const Lean *                 lean      = nullptr;
+ };
+ 
++// The next token of row `row`, leaning towards the vocabulary when there is one.
++int32_t pick(const DecodeGraph & dg, int row, int vocab, const Lean * lean, const std::vector<int32_t> & written) {
++    int32_t id = 0;
++    if (lean == nullptr) {
++        ggml_backend_tensor_get(dg.argmax, &id, static_cast<size_t>(row) * sizeof(id), sizeof(id));
++        return id;
++    }
++    std::vector<float> logits(static_cast<size_t>(vocab));
++    const size_t       bytes = logits.size() * sizeof(float);
++    ggml_backend_tensor_get(dg.logits, logits.data(), static_cast<size_t>(row) * bytes, bytes);
++    lean->adjust(written, logits);
++    return static_cast<int32_t>(std::max_element(logits.begin(), logits.end()) - logits.begin());
++}
++
+ KvCache * ensure_cache(CohereV2Session * s, CohereV2Model * m, size_t idx, int n_ctx, int T, ggml_type type) {
+     if (s->caches.size() <= idx) {
+         s->caches.resize(idx + 1);
+@@ -928,10 +992,8 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+         if (single && req.long_form && req.dump != DumpLevel::None) {
+             transcribe::debug::dump_tensor("dec.logits_raw", dg.logits, kTag);
+         }
+-        std::vector<int32_t> am(static_cast<size_t>(P) * B);
+-        ggml_backend_tensor_get(dg.argmax, am.data(), 0, am.size() * sizeof(int32_t));
+         for (int b = 0; b < B; ++b) {
+-            next[b]           = am[static_cast<size_t>(b) * P + (P - 1)];
++            next[b]           = pick(dg, b * P + (P - 1), hp.vocab_size, req.lean, outs[b].generated);
+             streams[b].n_past = P;
+         }
+     }
+@@ -1046,18 +1108,17 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+             transcribe::debug::dump_host_f32("dec.logits_raw.gen8", lg.data(), static_cast<long long>(lg.size()), shape,
+                                              2, kTag);
+         }
+-        std::vector<int32_t> am(static_cast<size_t>(nb));
+-        ggml_backend_tensor_get(dg.argmax, am.data(), 0, am.size() * sizeof(int32_t));
+         std::vector<int> still;
+         for (int i = 0; i < nb; ++i) {
+             const int b = active[i];
+             streams[b].n_past += 1;
+             const int cur_len = streams[b].n_past + 1;  // sequence length incl. this token
+-            if (am[i] == eos) {
++            const int32_t id = pick(dg, i, hp.vocab_size, req.lean, outs[b].generated);
++            if (id == eos) {
+                 outs[b].eos = true;
+                 continue;
+             }
+-            outs[b].generated.push_back(am[i]);
++            outs[b].generated.push_back(id);
+             if (cur_len >= req.cap) {
+                 outs[b].truncated = true;
+                 continue;
+@@ -1299,6 +1360,7 @@ transcribe_status transcribe_one(CohereV2Session * s,
+         dr.kv_type   = rc.kv_type;
+         dr.dump      = dump;
+         dr.long_form = long_form;
++        dr.lean      = s->lean.empty() ? nullptr : &s->lean;
+         st           = decode_streams(s, m, { &enc }, dr, outs);
+         if (!outs.empty()) {
+             pr.text      = m->text.decode(outs[0].generated.data(), outs[0].generated.size());
+@@ -1367,6 +1429,7 @@ transcribe_status run(transcribe_session *          session,
+     if (const auto st = make_run_config(s, m, params, rc); st != TRANSCRIBE_OK) {
+         return st;
+     }
++    set_vocabulary(s->lean, m->text, params);
+     s->clear_result();
+     return transcribe_one(s, m, pcm, static_cast<size_t>(n_samples), rc, /*allow_dumps=*/true);
+ }
+@@ -1397,6 +1460,7 @@ transcribe_status run_batch(transcribe_session *          session,
+     if (const auto st = make_run_config(s, m, params, rc); st != TRANSCRIBE_OK) {
+         return st;
+     }
++    set_vocabulary(s->lean, m->text, params);
+     const HParams & hp = m->hparams;
+     ChunkerParams   cp;
+     cp.sample_rate      = hp.fe_sample_rate;
+@@ -1473,6 +1537,7 @@ transcribe_status run_batch(transcribe_session *          session,
+         dr.prompt          = &rc.prompt;
+         dr.cap             = rc.cap;
+         dr.kv_type         = rc.kv_type;
++        dr.lean            = s->lean.empty() ? nullptr : &s->lean;
+         const auto    st   = decode_streams(s, m, ep, dr, outs);
+         const int64_t dt   = ggml_time_us() - t_dec0;
+         const int64_t dper = dt / static_cast<int64_t>(ok_idx.size());

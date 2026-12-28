@@ -89,6 +89,17 @@ $took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", 
 Check "It reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
 Get-Content "$Out\heard.json" -Encoding utf8
 
+New-Item -ItemType Directory -Force "$Out\names" | Out-Null
+Say "Please send the invoice to Mirrowen today." "$Out\names\name.wav"
+function Heard($listed) {
+    $file = "$Out\name-heard.json"
+    Start-Process $exe -ArgumentList (@("--read", "`"$Out\names`"", "--write", "`"$file`"") + $listed) -Wait
+    @(([IO.File]::ReadAllText($file) | ConvertFrom-Json)."name.wav")[0]
+}
+$plain = Heard @()
+$leant = Heard @("--words", "Mirrowen")
+Check "It leans towards a listed name" ($plain -cnotmatch "Mirrowen" -and $leant -cmatch "Mirrowen") "'$plain' became '$leant'"
+
 $front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -PassThru
 Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
 

@@ -103,7 +103,7 @@ To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench 
 - [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
 - [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model (CC BY 4.0)
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
-- [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows
+- [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows, with a small change in `scripts/windows/lean.patch` so it leans towards your listed words
 - [Sparkle](https://sparkle-project.org) and [WinSparkle](https://winsparkle.org), which handle updates
 - NHS Business Services Authority, for UK medicine names. Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 - [Indian Medicine Dataset](https://github.com/junioralive/Indian-Medicine-Dataset) by junioralive, for Indian brand names ([MIT](docs/licences/indian-medicine-dataset.txt))

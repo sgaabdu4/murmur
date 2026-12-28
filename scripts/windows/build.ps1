@@ -21,6 +21,25 @@ $sparkle = Get-Part "winsparkle.zip" "https://github.com/vslavik/winsparkle/rele
 & "$env:SystemRoot\System32\tar.exe" -xf $engine -C $parts
 Expand-Archive -Force $sparkle $parts
 
+# The engine's own release cannot lean towards listed words with our model, so its small top part is built again with lean.patch.
+$source = "$parts\engine-source"
+if (Test-Path $source) { Remove-Item -Recurse -Force $source }
+git -c init.defaultBranch=main init -q $source
+git -C $source config core.autocrlf false
+git -C $source fetch -q --depth 1 https://github.com/handy-computer/transcribe.cpp.git fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+git -C $source checkout -q FETCH_HEAD
+git -C $source apply (Resolve-Path "$PSScriptRoot\lean.patch").Path
+$studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+$options = "-DCMAKE_BUILD_TYPE=Release -DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_GGML_BACKEND_DL=ON -DTRANSCRIBE_USE_OPENMP=OFF -DTRANSCRIBE_USE_SYSTEM_BLAS=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_BUILD_EXAMPLES=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON"
+@"
+call "$studio\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+cmake -S $source -B $source\built -G Ninja $options || exit /b 1
+cmake --build $source\built --target transcribe || exit /b 1
+"@ | Set-Content -Encoding ascii "$source\build.cmd"
+cmd /c "$source\build.cmd"
+$leaning = Get-ChildItem "$source\built" -Recurse -Filter "transcribe.dll" | Select-Object -First 1
+if (-not $leaning) { throw "The engine was not built" }
+
 $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
 $sdk = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$($rc.Directory.Parent.Name)"
 & $rc.FullName /nologo /I "$sdk\um" /I "$sdk\shared" /I "$sdk\ucrt" /fo "$out\Murmur.res" "Resources\windows\Murmur.rc"
@@ -29,6 +48,7 @@ $built = swift build -c release --show-bin-path
 Copy-Item "$built\MurmurWindows.exe" "$app\Murmur.exe"
 
 Get-ChildItem "$parts\transcribe-native-windows-x86_64-cpu-vulkan\*.dll" -Exclude "ggml-vulkan.dll" | Copy-Item -Destination $app
+Copy-Item -Force $leaning.FullName $app
 Copy-Item "$parts\WinSparkle-0.9.4\x64\Release\WinSparkle.dll" $app
 New-Item -ItemType Directory -Force "$app\licences" | Out-Null
 Copy-Item -Recurse "$parts\transcribe-native-windows-x86_64-cpu-vulkan\licenses\*" "$app\licences"

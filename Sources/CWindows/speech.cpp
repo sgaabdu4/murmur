@@ -1,5 +1,7 @@
 #include "common.h"
 #include "transcribe.h"
+#include <sstream>
+#include <vector>
 
 namespace {
 struct Engine {
@@ -83,16 +85,25 @@ void *mw_speech_open(const char *folder, const char *model, int32_t threads, cha
     return nullptr;
 }
 
-bool mw_speech_run(void *handle, const float *samples, int32_t count, MwHeard *heard, char **problem) {
+bool mw_speech_run(void *handle, const float *samples, int32_t count, const char *names, MwHeard *heard, char **problem) {
     auto speech = static_cast<Speech *>(handle);
     transcribe_run_params params;
     engine.transcribe_run_params_init(&params);
     params.language = "en";
     params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD;
-    // The model can get stuck repeating a word. Its other style often gets it out, and part of the words is better than none.
+    std::vector<std::string> lines;
+    std::istringstream list(names);
+    for (std::string line; std::getline(list, line);) if (!line.empty()) lines.push_back(line);
+    std::vector<const char *> listed;
+    for (auto &line : lines) listed.push_back(line.c_str());
+    // The model can get stuck repeating a word. Leaving out the list or changing its style often gets it out, and part of the words is better than none.
+    struct Try { transcribe_transcript_style style; bool leans; };
     auto status = TRANSCRIBE_OK;
-    for (auto style : {TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM}) {
-        params.transcript_style = style;
+    for (auto now : {Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, true}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, false}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM, false}}) {
+        if (listed.empty() && now.leans) continue;
+        params.transcript_style = now.style;
+        params.vocabulary = now.leans ? listed.data() : nullptr;
+        params.n_vocabulary = now.leans ? static_cast<int32_t>(listed.size()) : 0;
         status = engine.transcribe_run(speech->session, samples, count, &params);
         if (!Speech::isStuck(status)) break;
     }
