@@ -162,7 +162,7 @@ void fillTidy(const MwSettings &s) {
     EnableWindow(at(keyAdd), !s.checks_key);
     SetWindowTextW(at(keyAdd), s.checks_key ? L"Checking" : L"Add");
     std::wstring note = s.maker < 0 ? L"Optional. Without a key, everything you say stays on this PC."
-        : std::wstring(L"Text that needs tidying is sent to ") + makers[s.maker] + L". Your voice stays on this PC. Keys are kept in Windows Credential Manager.";
+        : std::wstring(L"Text that needs tidying is sent to ") + makers[s.maker] + L", with your list of words. Your voice stays on this PC. Keys are kept in Windows Credential Manager.";
     SetWindowTextW(at(tidyNote), note.c_str());
 }
 

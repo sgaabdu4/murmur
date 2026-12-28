@@ -739,6 +739,7 @@ func leavesPlainWordsAndNumbersAlone(_ heard: String, _ wanted: String) {
     ("Move the call to 2:00 pm, or was it 2:30, yeah 2:30, and tell Ines.", "Move the call to 2:30 pm and tell Ines."),
     ("We are gonna make it really, really awesome, right?", "We're going to make it really, really awesome, right?"),
     ("It takes one hour or, or seven days.", "It takes 1 hour or 7 days."),
+    ("Look at my previous reapers and set it up on superbase and upright.", "Look at my previous repos and set it up on Supabase and Appwrite."),
 ])
 func trustsAGoodTidy(_ said: String, _ written: String) { #expect(Tidy.isSafe(written, for: said)) }
 
@@ -783,10 +784,13 @@ private func answered(_ status: Int, _ reply: String, by maker: Maker = .anthrop
     #expect(await answered(404, "{}") == .gone)
 }
 
-@Test func sendsOnlyTheNamesThatWereSaid() throws {
-    let body = try #require(Tidy.body("Ask Murrowen about it.", for: .openAI, model: "m", names: ["Murrowen", "Brontell"]))
+@Test func sendsTheNewestListedWords() throws {
+    let many = ["Murrowen", "Brontell"] + (1...150).map { "word\($0)x" }
+    let body = try #require(Tidy.body("Ask her about it.", for: .openAI, model: "m", names: many))
     let text = String(decoding: body, as: UTF8.self)
-    #expect(text.contains("exactly as written: Murrowen") && !text.contains("Brontell"))
+    #expect(text.contains("Murrowen, Brontell, word1x") && text.contains("word98x") && !text.contains("word99x"))
+    let none = try #require(Tidy.body("Ask her about it.", for: .openAI, model: "m", names: []))
+    #expect(!String(decoding: none, as: UTF8.self).contains("Words they often use"))
 }
 
 @Test func theKeyPicksTheMaker() {

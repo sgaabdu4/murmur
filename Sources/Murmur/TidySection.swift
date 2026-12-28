@@ -46,7 +46,7 @@ struct TidySection: View {
 
     private var note: String {
         guard let maker = store.tidying.maker else { return "Optional. Without a key, everything you say stays on this Mac." }
-        return "Text that needs tidying is sent to \(maker.name). Your voice stays on this Mac. Keys are kept in your Mac's Keychain."
+        return "Text that needs tidying is sent to \(maker.name), with your list of words. Your voice stays on this Mac. Keys are kept in your Mac's Keychain."
     }
 
     private func add() {
