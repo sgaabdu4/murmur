@@ -135,10 +135,15 @@ Start-Sleep 5
 [System.Windows.Forms.Clipboard]::SetText("my own copied text")
 Press-Talk
 Check-Waiting "at the time limit"
-Start-Sleep 1
+Stop-Process $short.Id
+$short.WaitForExit()
+
+$short = Start-Process $exe -ArgumentList "--at-start", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
+Start-Sleep 5
 [System.Windows.Forms.Clipboard]::SetText("my own copied text")
-Press-Talk; Start-Sleep -Milliseconds 700
-[Hands]::PostMessage([Hands]::FindWindow("MurmurMain", $null), 0x2B1, [IntPtr]7, [IntPtr]::Zero) | Out-Null
+Press-Talk; Start-Sleep 5
+Check "It keeps listening until then" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text")
+[Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x2B1, [IntPtr]7, [IntPtr]::Zero) | Out-Null
 Check-Waiting "when the screen locks"
 Stop-Process $short.Id
 $short.WaitForExit()
@@ -268,7 +273,7 @@ Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav
 Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
 function Switch-Tidying {
-    [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", $null), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
+    [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
     $script:item = $null
     Wait-For 10 {
         $menu = $kinds::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition $kinds::ClassNameProperty, "#32768"))
@@ -282,9 +287,10 @@ function Switch-Tidying {
 }
 function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -match "`"isOn`"\s*:\s*$on" } catch { $false } }
 Switch-Tidying
-Check "The icon menu turns tidying off" (Wait-For 10 { Tidies "false" })
+$off = Wait-For 10 { Tidies "false" }
+Check "The icon menu turns tidying off" $off
 Switch-Tidying
-Check "The icon menu turns tidying on again" (Wait-For 10 { Tidies "true" })
+Check "The icon menu turns tidying on again" ($off -and (Wait-For 10 { Tidies "true" }))
 Press-Talk; Start-Sleep 6; Press-Talk
 Check "It sends what was said, and says when the key is refused" (Wait-For 40 { Says "Anthropic did not accept" })
 Picture "8-refused"
