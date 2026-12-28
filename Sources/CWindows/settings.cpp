@@ -23,7 +23,7 @@ HFONT plain = nullptr, bold = nullptr, little = nullptr;
 void (*tell)(MwEdit, const char *, double) = nullptr;
 std::vector<std::pair<std::wstring, std::wstring>> found;
 std::vector<std::wstring> words, fixes;
-const wchar_t *const makers[] = {L"Anthropic", L"OpenAI"}, *const models[] = {L"Claude Haiku 5.5", L"GPT-6 Luna"};
+const wchar_t *const makers[] = {L"Anthropic", L"OpenAI"}, *const models[] = {L"Claude Haiku", L"GPT Luna"};
 std::vector<int> haveKeys;
 bool hasTidyProblem = false;
 bool hasUpdates = false, hasNotice = false, isDownloading = false;

@@ -105,9 +105,13 @@ final class Store {
     /// Says what is wrong, or nothing when the key works and is kept.
     func addKey(_ key: String) async -> String? {
         guard let maker = Maker(key: key) else { return "That does not look like an Anthropic or OpenAI key." }
-        if let problem = await tidy.problem(with: key, for: maker) { return problem }
+        let model: String
+        switch await tidy.newest(for: maker, key: key) {
+        case .model(let newest): model = newest
+        case .problem(let why): return why
+        }
         guard KeyBox.save(key, for: maker) else { return "The key could not be saved in your Keychain." }
-        tidying.add(maker, key: key)
+        tidying.add(maker, key: key, model: model)
         return nil
     }
 
@@ -122,13 +126,22 @@ final class Store {
             tidyProblem = "The \(maker.name) key is missing from your Keychain. Please add it again."
             return .refused(tidyProblem!)
         }
-        let outcome = await tidy.tidy(text, with: maker, key: key, names: book.words)
+        let outcome = await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words)
+        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, key: key, isGone: outcome == .gone) } }
         switch outcome {
         case .tidied: tidyProblem = nil
-        case .kept: break
+        case .kept, .gone: break
         case .refused(let why): tidyProblem = why
         }
         return outcome
+    }
+
+    private func look(for maker: Maker, key: String, isGone: Bool) async {
+        tidying.looked(for: maker)
+        switch await tidy.newest(for: maker, key: key, using: isGone ? nil : tidying.models[maker]) {
+        case .model(let newest): tidying.use(newest, for: maker)
+        case .problem(let why): if isGone { tidyProblem = why }
+        }
     }
 
     private func save() {

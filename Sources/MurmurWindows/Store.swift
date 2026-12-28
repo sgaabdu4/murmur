@@ -79,10 +79,13 @@ final class Store {
         guard let maker = Maker(key: key) else { return tidyProblem = "That does not look like an Anthropic or OpenAI key." }
         checksKey = true
         defer { checksKey = false }
-        tidyProblem = await tidy.problem(with: key, for: maker)
-        guard tidyProblem == nil else { return }
+        let model: String
+        switch await tidy.newest(for: maker, key: key) {
+        case .model(let newest): model = newest
+        case .problem(let why): return tidyProblem = why
+        }
         guard mw_secret_save(maker.name, key) else { return tidyProblem = "The key could not be saved in Windows Credential Manager." }
-        changeTidying { $0.add(maker, key: key) }
+        changeTidying { $0.add(maker, key: key, model: model) }
     }
 
     private func changeTidying(_ edit: (inout TidyChoice) -> Void) {
@@ -98,13 +101,22 @@ final class Store {
             tidyProblem = "The \(maker.name) key is missing from Windows Credential Manager. Please add it again."
             return .refused(tidyProblem!)
         }
-        let outcome = await tidy.tidy(text, with: maker, key: key, names: book.words)
+        let outcome = await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words)
+        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, key: key, isGone: outcome == .gone) } }
         switch outcome {
         case .tidied: if tidyProblem != nil { tidyProblem = nil }
-        case .kept: break
+        case .kept, .gone: break
         case .refused(let why): tidyProblem = why
         }
         return outcome
+    }
+
+    private func look(for maker: Maker, key: String, isGone: Bool) async {
+        choices.tidying?.looked(for: maker)
+        switch await tidy.newest(for: maker, key: key, using: isGone ? nil : tidying.models[maker]) {
+        case .model(let newest): choices.tidying?.use(newest, for: maker)
+        case .problem(let why): if isGone { tidyProblem = why }
+        }
     }
 
     private func show() { settings { mw_settings_update($0) } }

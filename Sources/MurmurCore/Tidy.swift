@@ -5,11 +5,15 @@ public struct Tidy: Sendable {
     public struct Ask: Sendable {
         public let maker: Maker
         public let key: String
-        public let body: Data
+        public let path: String
+        /// Nothing when only reading.
+        public let body: Data?
         public let seconds: Double
     }
     public enum Outcome: Equatable, Sendable {
         case tidied(String), kept, refused(String)
+        /// The model has been retired.
+        case gone
 
         public var text: String? { if case .tidied(let text) = self { text } else { nil } }
         public var wasRefused: Bool { if case .refused = self { true } else { false } }
@@ -21,21 +25,32 @@ public struct Tidy: Sendable {
     private let send: Send
     public init(send: @escaping Send) { self.send = send }
 
-    public func tidy(_ text: String, with maker: Maker, key: String, names: [String]) async -> Outcome {
+    public func tidy(_ text: String, with maker: Maker, model: String, key: String, names: [String]) async -> Outcome {
         guard Self.isWorthwhile(text) else { return .kept }
-        let body = Self.body(text, for: maker, names: names)
-        guard let body, let (status, reply) = try? await send(Ask(maker: maker, key: key, body: body, seconds: Self.patience(for: text))) else { return .kept }
+        let body = Self.body(text, for: maker, model: model, names: names)
+        guard let body, let (status, reply) = try? await send(Ask(maker: maker, key: key, path: maker.path, body: body, seconds: Self.patience(for: text))) else { return .kept }
+        if status == 404 { return .gone }
         guard status == 200 else { return (400..<500).contains(status) ? .refused(maker.problem(status: status)) : .kept }
         guard let written = maker.text(in: reply).map(Self.plainMarks), Self.isSafe(written, for: text) else { return .kept }
         return .tidied(written)
     }
 
-    /// Says what is wrong with a new key, or nothing when it works.
-    public func problem(with key: String, for maker: Maker) async -> String? {
-        guard let body = Self.body("So, um, this is a test.", for: maker, names: []),
-            let (status, _) = try? await send(Ask(maker: maker, key: key, body: body, seconds: 15))
-        else { return "Could not reach \(maker.name). Check your internet, then try again." }
-        return status == 200 ? nil : maker.problem(status: status)
+    public enum Newest: Equatable, Sendable { case model(String), problem(String) }
+
+    /// The newest model that works with this key. One that is not in use yet has to tidy a sentence first.
+    public func newest(for maker: Maker, key: String, using current: String? = nil) async -> Newest {
+        let unreachable = Newest.problem("Could not reach \(maker.name). Check your internet, then try again.")
+        guard let (status, list) = try? await send(Ask(maker: maker, key: key, path: maker.listPath, body: nil, seconds: 15)) else { return unreachable }
+        guard status == 200 else { return .problem(maker.problem(status: status)) }
+        for model in maker.models(in: list).prefix(3) {
+            if model == current { return .model(model) }
+            let said = "Can we meet on Thursday, no sorry, Friday?"
+            guard let (status, reply) = try? await send(Ask(maker: maker, key: key, path: maker.path, body: Self.body(said, for: maker, model: model, names: []), seconds: 15))
+            else { return unreachable }
+            if status == 200, let written = maker.text(in: reply), Self.isSafe(Self.plainMarks(written), for: said) { return .model(model) }
+            if ![200, 400, 404].contains(status) { return .problem(maker.problem(status: status)) }
+        }
+        return .problem("\(maker.name) has no \(maker.model) that this key can use. Your account there may need credit.")
     }
 
     /// Most short dictations read well already. In tests this skipped 4 in 10 and still caught 109 of the 113 bigger fixes.
@@ -49,10 +64,10 @@ public struct Tidy: Sendable {
 
     private static func patience(for text: String) -> Double { 2 + Double(words(text).count) / 75 }
 
-    static func body(_ text: String, for maker: Maker, names: [String]) -> Data? {
+    static func body(_ text: String, for maker: Maker, model: String, names: [String]) -> Data? {
         let used = names.filter { text.range(of: $0, options: .caseInsensitive) != nil }
         let spelling = used.isEmpty ? "" : " Spell these names exactly as written: \(used.joined(separator: ", "))"
-        return try? maker.body(prompt: prompt + spelling, text: "<dictation>\n\(text)\n</dictation>")
+        return try? maker.body(model: model, prompt: prompt + spelling, text: "<dictation>\n\(text)\n</dictation>")
     }
 
     static let prompt = """

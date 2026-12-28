@@ -52,6 +52,14 @@ class Model:
         self.headers = {"content-type": "application/json"} | ({"x-api-key": key, "anthropic-version": "2026-10-21"} if maker == "anthropic" else {"authorization": "Bearer " + key})
         self.prompt = prompt()
         self.line = http.client.HTTPSConnection(self.host, timeout=20)
+        self.model = self.newest()
+
+    def newest(self):
+        """The same choice the app makes."""
+        self.line.request("GET", "/v1/models" + ("?limit=1000" if self.maker == "anthropic" else ""), headers=self.headers)
+        plain, date = (r"claude-haiku(-[0-9]+)+", "created_at") if self.maker == "anthropic" else (r"gpt-[0-9.]+-luna", "created")
+        reply = json.loads(self.line.getresponse().read())
+        return max((m for m in reply["data"] if re.fullmatch(plain, m["id"])), key=lambda m: m[date])["id"]
 
     def tidy(self, said):
         names = [n for n in NAMES if n.lower() in said.lower()]
@@ -59,9 +67,9 @@ class Model:
         said = f"<dictation>\n{said}\n</dictation>"
         limit = 1024 + len(said)
         if self.maker == "anthropic":
-            path, body = "/v1/messages", {"model": "claude-haiku-5-5", "max_tokens": limit, "system": [{"type": "text", "text": prompt}], "messages": [{"role": "user", "content": said}]}
+            path, body = "/v1/messages", {"model": self.model, "max_tokens": limit, "system": [{"type": "text", "text": prompt}], "messages": [{"role": "user", "content": said}]}
         else:
-            path, body = "/v1/responses", {"model": "gpt-6-luna", "max_output_tokens": limit, "store": False, "instructions": prompt, "input": said}
+            path, body = "/v1/responses", {"model": self.model, "max_output_tokens": limit, "store": False, "instructions": prompt, "input": said}
         start = time.perf_counter()
         self.line.request("POST", path, json.dumps(body | self.extra), self.headers)
         reply = self.line.getresponse()

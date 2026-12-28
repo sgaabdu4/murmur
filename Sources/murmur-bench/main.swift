@@ -109,20 +109,22 @@ if args[0] == "hear" {
     let key = settings[maker == .anthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"]!
     let said = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(filePath: args[2])))
     let tidy = Tidy(send: Web.send)
+    guard case .model(let model) = await tidy.newest(for: maker, key: key) else { exit(1) }
     var all: [[String]] = []
     var times: [Duration] = []
     for text in said {
         let from = ContinuousClock.now
-        switch await tidy.tidy(text, with: maker, key: key, names: names) {
+        switch await tidy.tidy(text, with: maker, model: model, key: key, names: names) {
         case .tidied(let better): all.append([text, better, "tidied"])
         case .kept: all.append([text, text, "kept"])
         case .refused(let why): all.append([text, text, why])
+        case .gone: all.append([text, text, "gone"])
         }
         times.append(ContinuousClock.now - from)
     }
     try JSONEncoder().encode(all).write(to: URL(filePath: args[3]))
     times.sort()
-    print("\(all.count) texts, \(all.count { $0[2] == "tidied" }) tidied, middle time \(times[times.count / 2]), slowest \(times.last!)")
+    print("\(model): \(all.count) texts, \(all.count { $0[2] == "tidied" }) tidied, middle time \(times[times.count / 2]), slowest \(times.last!)")
 } else if args[0] == "scan" {
     let book = WordBook(words: args[2].components(separatedBy: ","))
     let lines = try String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n").map(String.init)

@@ -29,7 +29,7 @@ char *mw_user_name(void);
 
 // Web
 // Gives back the status, or 0 when nobody answered in time.
-int32_t mw_post(const char *host, const char *path, const char *headers, const char *body, double seconds, char **reply);
+int32_t mw_ask(const char *host, const char *path, const char *headers, const char *body, double seconds, char **reply);
 
 // Secrets, kept in Windows Credential Manager for this person on this PC
 bool mw_secret_save(const char *name, const char *text);

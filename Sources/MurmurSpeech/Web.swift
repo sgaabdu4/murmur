@@ -11,8 +11,8 @@ public enum Web {
     }()
 
     public static let send: Tidy.Send = { ask in
-        var request = URLRequest(url: URL(string: "https://\(ask.maker.host)\(ask.maker.path)")!)
-        request.httpMethod = "POST"
+        var request = URLRequest(url: URL(string: "https://\(ask.maker.host)\(ask.path)")!)
+        request.httpMethod = ask.body == nil ? "GET" : "POST"
         request.httpBody = ask.body
         for (name, value) in ask.maker.headers(key: ask.key) { request.setValue(value, forHTTPHeaderField: name) }
         return try await withThrowingTaskGroup(of: (Int, Data).self) { [request] group in

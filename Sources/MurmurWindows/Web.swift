@@ -14,7 +14,7 @@ enum Web {
             }
             DispatchQueue.global().async {
                 var reply: UnsafeMutablePointer<CChar>?
-                let status = mw_post(ask.maker.host, ask.maker.path, headers, String(decoding: ask.body, as: UTF8.self), ask.seconds, &reply)
+                let status = mw_ask(ask.maker.host, ask.path, headers, ask.body.map { String(decoding: $0, as: UTF8.self) }, ask.seconds, &reply)
                 let said = Data((taken(reply) ?? "").utf8)
                 answer.give(status == 0 ? .failure(Problem(text: "No answer")) : .success((Int(status), said)), to: waiting)
             }
