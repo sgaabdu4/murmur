@@ -308,7 +308,7 @@ function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -matc
 Switch-Tidying
 $off = Wait-For 10 { Tidies "false" }
 Check "The icon menu turns tidying off" $off $script:label
-Check "The icon menu shows what it has cost" ($script:label -match "\$1\.35") $script:label
+Check "The icon menu shows what it has cost" ($script:label -match '\$1\.35') $script:label
 Switch-Tidying
 Check "The icon menu turns tidying on again" ($off -and (Wait-For 10 { Tidies "true" }))
 Press-Talk; Start-Sleep 6; Press-Talk
