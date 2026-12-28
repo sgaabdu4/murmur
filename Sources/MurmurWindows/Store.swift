@@ -13,14 +13,21 @@ final class Store {
     }
 
     private(set) var book: WordBook
-    var choices: Choices { didSet { save(choices, "settings.json") } }
+    var choices: Choices {
+        didSet {
+            save(choices, "settings.json")
+            showTidyingInMenu()
+        }
+    }
     var download: Double? { didSet { show() } }
     var problem: String? { didSet { show() } }
     var hasUpdates = false
     var tidying: TidyChoice { choices.tidying ?? TidyChoice() }
     private var tidyProblem: String? { didSet { show() } }
     private var checksKey = false { didSet { show() } }
-    private let tidy = Tidy(send: Web.send)
+    private lazy var tidy = Tidy(send: Web.send) { [weak self] maker, dollars in
+        Task { @Screen in self?.spend(dollars, on: maker) }
+    }
     let diary = Diary(folder: Folder.url("last-day"))
     var tryAgain: () -> Void = {}
 
@@ -86,6 +93,15 @@ final class Store {
         }
         guard mw_secret_save(maker.name, key) else { return tidyProblem = "The key could not be saved in Windows Credential Manager." }
         changeTidying { $0.add(maker, key: key, model: model) }
+    }
+
+    func showTidyingInMenu() { mw_tray_set_tidying(tidying.menu.map { ($0.isUsed ? "+" : "-") + $0.title + "\t" + $0.cost }.joined(separator: "\n")) }
+    func pickTidying(_ place: Int) { if tidying.menu.indices.contains(place) { changeTidying { $0.pick($0.menu[place].maker) } } }
+
+    private func spend(_ dollars: Double, on maker: Maker) {
+        var new = tidying
+        new.spend(dollars, on: maker)
+        choices.tidying = new
     }
 
     private func changeTidying(_ edit: (inout TidyChoice) -> Void) {

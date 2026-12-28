@@ -72,8 +72,13 @@ void mw_pill_set(MwPillState state, const char *text);
 void mw_pill_levels(const float *levels, int32_t count);
 
 // Tray and windows
-typedef enum { MW_MENU_SETTINGS, MW_MENU_UPDATES, MW_MENU_MISTAKE, MW_MENU_RECORDINGS, MW_MENU_QUIT } MwMenu;
+typedef enum {
+    MW_MENU_SETTINGS, MW_MENU_UPDATES, MW_MENU_MISTAKE, MW_MENU_RECORDINGS, MW_MENU_QUIT,
+    MW_MENU_TIDY, MW_MENU_TIDY_SECOND, MW_MENU_TIDY_THIRD
+} MwMenu;
 void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item));
+// A line for each model with a key: "+" when in use or "-", its name, a tab and what it has cost.
+void mw_tray_set_tidying(const char *models);
 void mw_when_locked(void (*locked)(void));
 void mw_show_folder(const char *folder);
 void mw_run(void (*wake)(void));

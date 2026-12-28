@@ -19,6 +19,20 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool CloseClipboard();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint line, System.Text.StringBuilder text, int most, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint line, out Box box);
+    public static IntPtr OpenMenu() {
+        for (var one = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32768", null); one != IntPtr.Zero; one = FindWindowEx(IntPtr.Zero, one, "#32768", null))
+            if (IsWindowVisible(one)) return SendMessage(one, 0x1E1, IntPtr.Zero, IntPtr.Zero);
+        return IntPtr.Zero;
+    }
+    public static string MenuLine(IntPtr menu, int line) { var text = new System.Text.StringBuilder(200); GetMenuString(menu, (uint)line, text, 200, 0x400); return text.ToString(); }
+    public static Box MenuPlace(IntPtr menu, int line) { Box box; GetMenuItemRect(IntPtr.Zero, menu, (uint)line, out box); return box; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Secret {
         public uint Flags, Type; public string Target, Comment; public long Written;
         public uint Size; public IntPtr Blob; public uint Persist, Count; public IntPtr Attributes; public string Alias, User;
@@ -135,10 +149,15 @@ Start-Sleep 5
 [System.Windows.Forms.Clipboard]::SetText("my own copied text")
 Press-Talk
 Check-Waiting "at the time limit"
-Start-Sleep 1
+Stop-Process $short.Id
+$short.WaitForExit()
+
+$short = Start-Process $exe -ArgumentList "--at-start", "--pretend-microphone", "`"$Out\clips\one.wav`"" -PassThru
+Start-Sleep 5
 [System.Windows.Forms.Clipboard]::SetText("my own copied text")
-Press-Talk; Start-Sleep -Milliseconds 700
-[Hands]::PostMessage([Hands]::FindWindow("MurmurMain", $null), 0x2B1, [IntPtr]7, [IntPtr]::Zero) | Out-Null
+Press-Talk; Start-Sleep 5
+Check "It keeps listening until then" ([System.Windows.Forms.Clipboard]::GetText() -eq "my own copied text")
+[Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x2B1, [IntPtr]7, [IntPtr]::Zero) | Out-Null
 Check-Waiting "when the screen locks"
 Stop-Process $short.Id
 $short.WaitForExit()
@@ -263,10 +282,35 @@ Wait-For 10 { -not (Get-Process Murmur -ErrorAction Ignore) } | Out-Null
 Say "Can we meet on Thursday, no sorry, on Friday afternoon?" "$Out\clips\three.wav"
 $kept = [Hands]::Keep("Murmur/Anthropic", "sk-ant-api03-thisisnotarealkey000000")
 Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /list) -match "Murmur/Anthropic"))
-[IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{}}}')
+[IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{},"costs":{"anthropic":1.35}}}')
 Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav`""
 Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
+function Switch-Tidying {
+    [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
+    $script:line = -1
+    $script:label = "no menu"
+    Wait-For 10 {
+        $script:menu = [Hands]::OpenMenu()
+        if ($script:menu -ne [IntPtr]::Zero) {
+            $lines = @(for ($i = 0; $i -lt [Hands]::GetMenuItemCount($script:menu); $i++) { [Hands]::MenuLine($script:menu, $i) })
+            $script:label = $lines -join ", "
+            for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match "^Tidy with AI") { $script:line = $i } }
+        }
+        $script:line -ge 0
+    } | Out-Null
+    Picture "8-menu"
+    if ($script:line -lt 0) { return }
+    $place = [Hands]::MenuPlace($script:menu, $script:line)
+    Click (($place.Left + $place.Right) / 2) (($place.Top + $place.Bottom) / 2)
+}
+function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -match "`"isOn`"\s*:\s*$on" } catch { $false } }
+Switch-Tidying
+$off = Wait-For 10 { Tidies "false" }
+Check "The icon menu turns tidying off" $off $script:label
+Check "The icon menu shows what it has cost" ($script:label -match '\$1\.35') $script:label
+Switch-Tidying
+Check "The icon menu turns tidying on again" ($off -and (Wait-For 10 { Tidies "true" }))
 Press-Talk; Start-Sleep 6; Press-Talk
 Check "It sends what was said, and says when the key is refused" (Wait-For 40 { Says "Anthropic did not accept" })
 Picture "8-refused"

@@ -8,6 +8,7 @@ public struct TidyChoice: Codable, Equatable, Sendable {
 
     public private(set) var models: [Maker: String] = [:]
     private var lookedAt: [Maker: Date] = [:]
+    private var costs: [Maker: Double]?
 
     public init() {}
 
@@ -29,6 +30,27 @@ public struct TidyChoice: Codable, Equatable, Sendable {
     /// A newer model is looked for once a day.
     public func shouldLook(for maker: Maker, now: Date = .now) -> Bool { lookedAt[maker].map { abs(now.timeIntervalSince($0)) > 86_400 } ?? true }
     public mutating func looked(for maker: Maker, now: Date = .now) { lookedAt[maker] = now }
+
+    public mutating func spend(_ dollars: Double, on maker: Maker) { costs = (costs ?? [:]).merging([maker: dollars], uniquingKeysWith: +) }
+
+    public struct MenuItem: Equatable, Sendable {
+        public let maker: Maker
+        public let title: String
+        public let cost: String
+        public let isUsed: Bool
+    }
+    public var menu: [MenuItem] {
+        makers.map { maker in
+            let spent = costs?[maker] ?? 0
+            let cost = spent > 0 && spent < 0.01 ? "<$0.01" : String(format: "$%.2f", spent)
+            return MenuItem(maker: maker, title: makers.count == 1 ? "Tidy with AI" : maker.model, cost: cost, isUsed: active == maker)
+        }
+    }
+    /// Choosing the one in use turns tidying off.
+    public mutating func pick(_ maker: Maker) {
+        isOn = active != maker
+        choose(maker)
+    }
 
     public mutating func remove(_ maker: Maker) {
         endings[maker] = nil

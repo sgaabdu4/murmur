@@ -4,7 +4,7 @@ import MurmurCore
 import MurmurSpeech
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let store = Store()
     private let pill = PillModel()
     private static let ears = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private lazy var learner = Learner(store: store)
     private lazy var recorder = Recorder { [pill] level in Task { @MainActor in pill.heard(level) } }
     private var menuBarItem: NSStatusItem?
+    private var tidyItems: [NSMenuItem] = []
     private var settingsWindow: NSWindow?
     private var voiceTestWindow: NSWindow?
 
@@ -298,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Murmur")
         let menu = NSMenu()
         menu.addItem(withTitle: "Words and settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.delegate = self
         menu.addItem(withTitle: "Save last dictation as a mistake", action: #selector(saveMistake), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Record test sentences…", action: #selector(openVoiceTest), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show saved recordings", action: #selector(showRecordings), keyEquivalent: "").target = self
@@ -308,6 +310,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(withTitle: "Quit Murmur", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         menuBarItem = item
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        tidyItems.forEach(menu.removeItem)
+        let choices = store.tidying.menu
+        tidyItems = choices.map { choice in
+            let item = NSMenuItem(title: choice.title, action: #selector(pickTidying), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.maker
+            item.state = choice.isUsed ? .on : .off
+            item.badge = NSMenuItemBadge(string: choice.cost)
+            return item
+        }
+        if choices.count > 1 { tidyItems = [.separator()] + tidyItems + [.separator()] }
+        for (place, item) in tidyItems.enumerated() { menu.insertItem(item, at: place + 1) }
+    }
+
+    @objc private func pickTidying(_ item: NSMenuItem) {
+        if let maker = item.representedObject as? Maker { store.tidying.pick(maker) }
     }
 
     @objc private func saveMistake() {

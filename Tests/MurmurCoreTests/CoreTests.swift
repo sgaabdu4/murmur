@@ -842,6 +842,43 @@ private func heard(_ status: Int, _ reply: String, seconds: Int = 2) async -> Ti
     #expect(back.count == short.count && zip(back, short).allSatisfy { abs($0 - $1) < 0.0001 })
 }
 
+@Test func countsWhatEachAnswerCost() async throws {
+    let spent = Mutex<[Maker: Double]>([:])
+    let used: [Maker: String] = [
+        .google: #""usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":100,"thoughtsTokenCount":100}"#,
+        .openAI: #""usage":{"input_tokens":1000,"output_tokens":200}"#, .anthropic: #""usage":{"input_tokens":1000,"output_tokens":200}"#,
+    ]
+    for (status, maker) in [(200, Maker.google), (200, .openAI), (200, .anthropic), (500, .google)] {
+        let tidy = Tidy(send: { _ in (status, Data("{\(used[maker]!)}".utf8)) }) { maker, cost in spent.withLock { $0[maker, default: 0] += cost } }
+        _ = await tidy.tidy(messy, with: maker, model: "m", key: fakeKey, names: [])
+    }
+    let all = spent.withLock { $0 }
+    #expect(abs(all[.google]! - 0.003) < 1e-9 && abs(all[.openAI]! - 0.0002) < 1e-9 && abs(all[.anthropic]! - 0.0002) < 1e-9)
+}
+
+@Test func theMenuShowsEachModelAndItsCost() throws {
+    var choice = TidyChoice()
+    #expect(choice.menu.isEmpty)
+    choice.add(.google, key: "AQ.0000", model: "m")
+    #expect(choice.menu == [.init(maker: .google, title: "Tidy with AI", cost: "$0.00", isUsed: true)])
+    choice.spend(0.004, on: .google)
+    #expect(choice.menu[0].cost == "<$0.01")
+    choice.spend(1.346, on: .google)
+    choice.pick(.google)
+    #expect(choice.menu[0].cost == "$1.35" && choice.active == nil)
+    choice.add(.anthropic, key: fakeKey, model: "m")
+    #expect(choice.menu.map(\.title) == ["Claude Haiku", "Gemini Helium"] && choice.active == nil)
+    choice.pick(.anthropic)
+    #expect(choice.menu.map(\.isUsed) == [true, false])
+    choice.pick(.google)
+    #expect(choice.active == .google)
+    choice.remove(.google)
+    choice.add(.google, key: "AQ.0000", model: "m")
+    #expect(choice.menu[1].cost == "$1.35")
+    let old = #"{"isOn":true,"maker":"google","endings":{"google":"0000"},"models":{"google":"m"},"lookedAt":{}}"#
+    #expect(try JSONDecoder().decode(TidyChoice.self, from: Data(old.utf8)).menu[0].cost == "$0.00")
+}
+
 @Test func theKeyPicksTheMaker() {
     #expect(Maker(key: "AIza" + "Sy000000000000000000000000000000000") == .google)
     #expect(Maker(key: "AQ.Ab0000000000000000-_") == .google)
