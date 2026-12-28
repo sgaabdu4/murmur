@@ -122,21 +122,26 @@ final class Store {
         tidying.remove(maker)
     }
 
-    func tidied(_ text: String, hearing: Hearing?) async -> Tidy.Outcome {
+    func tidied(_ text: String, heard: Heard, _ samples: [Float]) async -> Tidy.Outcome {
         guard let maker = tidying.active, !text.isEmpty else { return .kept }
-        if maker.listens { return await hearing?.outcome().map { noted(Tidy.settle($0, for: text), by: maker) } ?? .kept }
-        guard Tidy.isWorthwhile(text) else { return .kept }
+        let heard = heard.unsettled(by: book)
+        guard maker.listens ? heard.doubts?.isEmpty != true : Tidy.isWorthwhile(text) else {
+            if maker.listens { learnWords(from: text, putRight: text) }
+            return .kept
+        }
         guard let key = await KeyBox.read(maker) else { return noted(.refused(Self.noKey(maker)), by: maker) }
-        return noted(await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words), by: maker)
+        let model = tidying.models[maker] ?? ""
+        guard maker.listens else { return noted(await tidy.tidy(text, with: maker, model: model, key: key, names: book.words), by: maker) }
+        let outcome = noted(await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, pack: Squeeze.pack), by: maker)
+        let settled = outcome.text.map { Tidy.settle(.tidied(Cleaner.clean($0, book: book, isEverydayWord: Self.isEveryday)), for: text) } ?? outcome
+        learnWords(from: text, putRight: settled.text ?? text)
+        return settled
     }
 
-    /// Someone who chose Gemini has it listen as well, but only when the speech model is unsure.
-    func hearing(_ samples: [Float]) -> Hearing? {
-        guard let maker = tidying.active, maker.listens else { return nil }
-        return Hearing { [tidy, model = tidying.models[maker] ?? "", names = book.words] in
-            guard let key = await KeyBox.read(maker) else { return .refused(Self.noKey(maker)) }
-            return await tidy.hear(samples, with: maker, model: model, key: key, names: names, pack: Squeeze.pack)
-        }
+    private func learnWords(from said: String, putRight now: String) {
+        var learned = book
+        learned.learnWords(from: said, putRight: now, isEverydayWord: Self.isEveryday)
+        if learned != book { change { $0 = learned } }
     }
 
     func getReady() async {

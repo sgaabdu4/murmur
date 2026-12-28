@@ -3,6 +3,7 @@ import AppKit
 import Darwin
 import MurmurCore
 import MurmurSpeech
+import Synchronization
 
 func memoryMB() -> Int {
     var info = rusage_info_v4()
@@ -64,7 +65,7 @@ if args[0] == "hear" {
         let audio = silence + (try Diary.read(file).map { $0 * gain }) + silence
         times.append(
             try await clock.measure {
-                heard[file.lastPathComponent] = try await transcriber.transcribe(audio, words: names)
+                heard[file.lastPathComponent] = try await transcriber.transcribe(audio, words: names).text
             })
     }
     let encoder = JSONEncoder()
@@ -78,7 +79,8 @@ if args[0] == "hear" {
     print("after unloading: \(memoryMB()) MB")
 } else if args[0] == "listen" {
     let key = settings["GEMINI_API_KEY"]!
-    let tidy = Tidy(send: Web.send), transcriber = Transcriber(ears: ears, tuning: tuning)
+    let spent = Mutex(0.0)
+    let tidy = Tidy(send: Web.send, spent: { _, dollars in spent.withLock { $0 += dollars } }), transcriber = Transcriber(ears: ears, tuning: tuning)
     guard case .model(let model) = await tidy.newest(for: .google, key: key) else { exit(1) }
     try await transcriber.load()
     var book = WordBook(words: names)
@@ -88,16 +90,21 @@ if args[0] == "hear" {
     let files = try FileManager.default.contentsOfDirectory(at: URL(filePath: args[1]), includingPropertiesForKeys: nil)
     for file in files.filter({ $0.pathExtension == "wav" }).sorted(by: { $0.path < $1.path }) {
         let audio = try Diary.read(file), from = ContinuousClock.now
-        let hearing = Hearing { [names] in await tidy.hear(audio, with: .google, model: model, key: key, names: names, pack: Squeeze.pack) }
-        let heard = try await transcriber.transcribe(audio, words: names, whenUnsure: { hearing.start() })
-        let plain = Cleaner.clean(heard, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
-        let raw = await hearing.outcome(), outcome = raw.map { Tidy.settle($0, for: plain) }
+        let heard = try await transcriber.transcribe(audio, words: names).unsettled(by: book)
+        let clean = { (text: String) in Cleaner.clean(text, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } }) }
+        let plain = clean(heard.text)
+        let raw = heard.doubts?.isEmpty == true ? nil : await tidy.hear(audio, heard: heard, with: .google, model: model, key: key, names: names, pack: Squeeze.pack)
+        let outcome = raw.map { one in one.text.map { Tidy.settle(.tidied(clean($0)), for: plain) } ?? one }
         if raw == nil { kept.append(ContinuousClock.now - from) } else { sent.append(ContinuousClock.now - from) }
         all[file.lastPathComponent] = [plain, outcome?.text ?? plain, raw.map { "\($0)" } ?? "not sent"]
     }
     try JSONEncoder().encode(all).write(to: URL(filePath: args[2]))
     sent.sort()
     kept.sort()
+    print("spent \(spent.withLock { $0 }) dollars")
+    var taught = book
+    for _ in 1...3 { for pair in all.values { taught.learnWords(from: pair[0], putRight: pair[1], isEverydayWord: isEveryday) } }
+    print("would learn: \(taught.words.filter { !book.words.contains($0) })")
     print("\(model): sent \(sent.count) of \(all.count), middle time \(sent[sent.count / 2]), slowest \(sent.last!); not sent, middle time \(kept[kept.count / 2])")
 } else if args[0] == "replay" {
     var book = try JSONDecoder().decode(WordBook.self, from: Data(contentsOf: URL(filePath: args[2])))
@@ -108,7 +115,7 @@ if args[0] == "hear" {
     for id in await diary.ids() {
         guard let entry = await diary.entry(id) else { continue }
         let heard = try await transcriber.transcribe(Diary.read(await diary.sound(id)), words: book.words)
-        let writes = Cleaner.clean(heard, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
+        let writes = Cleaner.clean(heard.text, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
         clips += 1
         same += writes == entry.wrote ? 1 : 0
         if writes != entry.wrote { print("\(id)\n  wrote then  \(entry.wrote)\n  writes now  \(writes)") }

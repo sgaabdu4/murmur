@@ -796,36 +796,88 @@ private func answered(_ status: Int, _ reply: String, by maker: Maker = .anthrop
 
 private let gem = #"{"candidates":[{"content":{"parts":[{"text":"secret","thought":true},{"text":"Can we meet on Friday?\n"}]},"finishReason":"STOP"}]}"#
 
-private func heard(_ status: Int, _ reply: String, seconds: Int = 2) async -> Tidy.Outcome {
-    let samples = [Float](repeating: 0.1, count: seconds * Sound.rate)
-    let tidy = Tidy { ask in
-        #expect(ask.path == "/v1beta/models/m:generateContent" && String(decoding: ask.body ?? Data(), as: UTF8.self).contains("Murrowen"))
-        return (status, Data(reply.utf8))
+private func said(_ reply: String) -> String { gem.replacingOccurrences(of: "Can we meet on Friday?\\n", with: reply) }
+
+/// "Ask Murrowan about the plan." with one doubtful word, six seconds in.
+private func doubtful(_ piece: String = "\u{2581}Murrowan", choices: [String] = ["\u{2581}Murrowan", "\u{2581}Morrow"], text: String = "Ask Murrowan about the plan.") -> Heard {
+    let steps = ["\u{2581}Ask", piece, "\u{2581}about", "\u{2581}the", "\u{2581}pl", "an", "."].enumerated().map { i, one in
+        Step(piece: one, sure: i == 1 ? 0.4 : 0.99, choices: i == 1 ? choices : [], opens: i == 0)
     }
-    return Tidy.settle(await tidy.hear(samples, with: .google, model: "m", key: "k", names: ["Murrowen"], pack: { _ in nil }), for: messy)
+    return Heard(text: text, main: text, times: [5...5.5, 6...7, 7...7.5, 8...8.5, 9...9.5], length: 20, steps: steps)
 }
 
-@Test func listensToTheRecording() async {
-    #expect(await heard(200, gem) == .tidied("Can we meet on Friday?"))
-    #expect(await heard(200, gem.replacingOccurrences(of: "STOP", with: "SAFETY")) == .kept)
-    #expect(await heard(200, gem.replacingOccurrences(of: "Can we meet on Friday?", with: "Sure, 45 people can meet at the usual place tomorrow")) == .kept)
+private func heard(_ status: Int, _ reply: String, seconds: Int = 20, _ words: Heard = doubtful()) async -> Tidy.Outcome {
+    let tidy = Tidy { ask in
+        let body = String(decoding: ask.body ?? Data(), as: UTF8.self)
+        #expect(ask.path == "/v1beta/models/m:generateContent" && body.contains("Murrowen") && body.contains("[Murrowan") && body.count < 250_000)
+        return (status, Data(reply.utf8))
+    }
+    return await tidy.hear([Float](repeating: 0.1, count: seconds * Sound.rate), heard: words, with: .google, model: "m", key: "k", names: ["Murrowen"], pack: { _ in nil })
+}
+
+@Test func listensToTheDoubtfulPart() async {
+    #expect(await heard(200, said("Murrowan => Murrowen")) == .tidied("Ask Murrowen about the plan."))
+    #expect(await heard(200, said("OK")) == .kept)
+    #expect(await heard(200, said("Murrowan => Murrowen").replacingOccurrences(of: "STOP", with: "SAFETY")) == .kept)
     #expect(await heard(400, #"{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"#) == .refused("Google did not accept that key. Check that you copied all of it."))
     #expect(await heard(503, "{}") == .kept)
     #expect(await heard(404, "{}") == .gone)
-    #expect(await heard(200, gem, seconds: 601) == .kept)
+    #expect(await heard(200, said("Murrowan => Murrowen"), seconds: 601) == .kept)
+    #expect(await heard(200, said("Murrowan => Murrowen"), Heard(text: "Ask Murrowan.")) == .kept)
 }
 
-@Test func asksOnlyOnceAndOnlyWhenUnsure() async {
-    let count = Mutex(0)
-    let hearing = Hearing {
-        count.withLock { $0 += 1 }
-        return .tidied("Yes.")
-    }
-    #expect(await hearing.outcome() == nil)
-    hearing.start()
-    hearing.start()
-    #expect(await hearing.outcome() == .tidied("Yes."))
-    #expect(count.withLock { $0 } == 1)
+@Test func findsWhereItWasNotSure() {
+    #expect(doubtful().marked == "Ask [Murrowan/Morrow] about the plan.")
+    #expect(doubtful().doubts?.map(\.word) == [1])
+    #expect(doubtful().clips(of: [Float](repeating: 0.1, count: 20 * Sound.rate)).count == 5 * Sound.rate)
+    let comma = doubtful(choices: ["\u{2581}Murrowan", ","])
+    #expect(comma.doubts?.map(\.isAboutAWord) == [false] && comma.marked == "Ask Murrowan about the plan.")
+    #expect(doubtful(text: "So yes. Ask Murrowan about the plan.").doubts?.map(\.word) == [3])
+    #expect(Heard(text: "Anything.", doubts: nil).clips(of: [1, 2, 3]) == [1, 2, 3])
+    let lines = "1\t0.99\t\u{2581}Ask\n0\t0.4\t\u{2581}Murrowan\t\u{2581}Murrowan\t\u{2581}Morrow\n"
+    #expect(Step.read(lines) == [Step(piece: "\u{2581}Ask", sure: 0.99, choices: [], opens: true), Step(piece: "\u{2581}Murrowan", sure: 0.4, choices: ["\u{2581}Murrowan", "\u{2581}Morrow"], opens: false)])
+}
+
+@Test func putsCorrectionsInWhole() {
+    let one = Heard(text: "Put the Zorven in the Zorvenry, then \"the Zorven.\"")
+    #expect(one.corrected(by: "Zorven => Zorvan") == "Put the Zorvan in the Zorvenry, then \"the Zorvan.\"")
+    #expect(one.corrected(by: "OK") == one.text && one.corrected(by: "dog => bat\nnonsense") == one.text)
+    #expect(one.corrected(by: "[Zorvenry,] => $1 \\ costs,") == "Put the Zorven in the $1 \\ costs, then \"the Zorven.\"")
+}
+
+@Test func doesNotOverdoACorrection() {
+    #expect(doubtful().corrected(by: "Ask Murrowan about => Ask") == "Ask Murrowan about the plan.")
+    #expect(Heard(text: "Leave the red one by the door.").corrected(by: "the => their") == "Leave the red one by the door.")
+    let the = doubtful("\u{2581}the", choices: ["\u{2581}the", "\u{2581}their"], text: "Ask the about the plan.")
+    #expect(the.corrected(by: "the => their") == "Ask their about the plan.")
+}
+
+@Test func asksNoMoreAboutLearnedWords() {
+    #expect(doubtful().unsettled(by: WordBook(words: ["Murrowen"])).doubts?.count == 1)
+    #expect(doubtful().unsettled(by: WordBook(words: ["Murrowan"])).doubts?.isEmpty == true)
+}
+
+@Test func listsAWordPutRightTwice() throws {
+    var book = WordBook()
+    let everyday: (String) -> Bool = { !$0.lowercased().hasPrefix("murrow") }
+    func hearAgain() { book.learnWords(from: "Please ask Murrowan about the plan.", putRight: "Please ask Murrowen about the plan.", isEverydayWord: everyday) }
+    hearAgain()
+    #expect(book.words.isEmpty)
+    book = try JSONDecoder().decode(WordBook.self, from: JSONEncoder().encode(book))
+    hearAgain()
+    #expect(book.words == ["Murrowen"])
+    book.remove(word: "Murrowen")
+    (0..<5).forEach { _ in hearAgain() }
+    #expect(book.words.isEmpty)
+    func hearText() { book.learnWords(from: "Please read the test today.", putRight: "Please read the text today.", isEverydayWord: everyday) }
+    hearText()
+    hearText()
+    book.learnWords(from: "That text is fine.", putRight: "That text is fine.", isEverydayWord: everyday)
+    hearText()
+    hearText()
+    #expect(book.words.isEmpty)
+    hearText()
+    #expect(book.words == ["text"])
 }
 
 @Test func shortensLongPausesOnly() throws {

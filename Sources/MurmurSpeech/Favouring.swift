@@ -36,11 +36,12 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
 
     private let decoder: MLModel
     private let pieces: Pieces
+    private let texts: [Int: String]
     private let strength: Strength
     private struct Word { var pieces: [Pieces.Piece], opens: Bool }
     private struct State {
         var words: [Word] = [], written: [ObjectIdentifier: [Int]] = [:]
-        var unsure: (@Sendable () -> Void)?
+        var stretches: [[Step]] = [], places: [ObjectIdentifier: Int] = [:]
     }
     private let state = Mutex(State())
     private static let sure = 3
@@ -48,6 +49,7 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
     init(_ decoder: MLModel, vocabulary: [Int: String], strength: Strength = .init()) {
         self.decoder = decoder
         pieces = Pieces(vocabulary)
+        texts = vocabulary
         self.strength = strength
         super.init()
     }
@@ -63,22 +65,31 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
         state.withLock { $0.words = split }
     }
 
-    /// Calls back once, as soon as one choice was a close call.
-    func whenUnsure(_ tell: (@Sendable () -> Void)?) { state.withLock { $0.unsure = tell } }
+    /// Everything chosen since this was last asked.
+    func steps() -> [Step] {
+        state.withLock { state in
+            defer { (state.stretches, state.places) = ([], [:]) }
+            return state.stretches.flatMap(\.self)
+        }
+    }
 
     /// The first few pieces only set the model up, so what it would have written there means nothing.
     private static let setUp = 4
 
-    private func checkSure(_ output: any MLFeatureProvider, at place: Int) {
-        guard place >= Self.setUp, state.withLock({ $0.unsure != nil }), let scores = output.featureValue(for: "logits")?.multiArrayValue else { return }
-        let all = MLShapedArray<Float>(converting: scores).scalars
-        let best = vDSP.maximum(all)
-        guard 1 / vDSP.sum(vForce.exp(vDSP.add(-best, all))) < Sureness.enough else { return }
-        let tell = state.withLock { state in
-            defer { state.unsure = nil }
-            return state.unsure
+    /// Sureness is read before a listed word gets any help.
+    private func note(_ before: [Float], wrote after: [Float], at place: Int, in window: ObjectIdentifier) {
+        let odds = vForce.exp(vDSP.add(-vDSP.maximum(before), before)), sum = vDSP.sum(odds)
+        let isSure = 1 / sum >= Sureness.enough
+        let choices = isSure ? [] : odds.indices.filter { odds[$0] / sum > 0.02 }.sorted { odds[$0] > odds[$1] }.prefix(5).map { texts[$0] ?? "" }
+        let piece = texts[Int(vDSP.indexOfMaximum(after).0)] ?? ""
+        state.withLock { state in
+            let opens = place == Self.setUp || state.places[window] == nil
+            if opens {
+                state.stretches.append([])
+                state.places[window] = state.stretches.count - 1
+            }
+            state.stretches[state.places[window]!].append(Step(piece: piece, sure: Double(1 / sum), choices: choices, opens: opens))
         }
-        tell?()
     }
 
     override func prediction(from input: any MLFeatureProvider) throws -> any MLFeatureProvider {
@@ -91,13 +102,18 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
 
     private func raise(_ output: any MLFeatureProvider, for input: any MLFeatureProvider) -> any MLFeatureProvider {
         guard let id = input.featureValue(for: "input_id")?.multiArrayValue, let place = input.featureValue(for: "position_id")?.multiArrayValue else { return output }
-        checkSure(output, at: place[0].intValue)
-        let written = remember(id[0].intValue, at: place[0].intValue, in: ObjectIdentifier(id))
-        let (raised, isWhole) = raises(after: written)
-        guard isWhole || !raised.isEmpty, let scores = output.featureValue(for: "logits")?.multiArrayValue else { return output }
+        let at = place[0].intValue, window = ObjectIdentifier(id)
+        let (raised, isWhole) = raises(after: remember(id[0].intValue, at: at, in: window))
+        guard let scores = output.featureValue(for: "logits")?.multiArrayValue else { return output }
+        let before = at < Self.setUp ? [] : MLShapedArray<Float>(converting: scores).scalars
+        guard isWhole || !raised.isEmpty else {
+            if !before.isEmpty { note(before, wrote: before, at: at, in: window) }
+            return output
+        }
         // "Hard Eng" was helped along, so it must not run on into "Hard Engine".
         if isWhole { for piece in pieces.carryingOn { scores[piece] = NSNumber(value: scores[piece].floatValue - strength.strong) } }
         for (piece, extra) in raised { scores[piece] = NSNumber(value: scores[piece].floatValue + extra) }
+        if !before.isEmpty { note(before, wrote: MLShapedArray<Float>(converting: scores).scalars, at: at, in: window) }
         return Raised(base: output, scores: MLFeatureValue(multiArray: scores))
     }
 
