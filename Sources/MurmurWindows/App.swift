@@ -97,7 +97,7 @@ final class App {
     private func clicked(_ kind: MwPillButton.RawValue) {
         if MwPillButton(rawValue: kind) == MW_PILL_SETTINGS { return store.openSettings() }
         guard case .learned(let fix) = pill.state else { return }
-        store.change { $0.remove(fix: fix) }
+        store.change { $0.undo(fix) }
         hide()
     }
 
