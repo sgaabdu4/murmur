@@ -839,10 +839,17 @@ private func heard(_ status: Int, _ reply: String, seconds: Int = 20, _ words: H
 }
 
 @Test func putsCorrectionsInWhole() {
-    let one = Heard(text: "Put the cat in the category, then the cat.")
-    #expect(one.corrected(by: "cat => bat") == "Put the bat in the category, then the bat.")
+    let one = Heard(text: "Put the Zorven in the Zorvenry, then \"the Zorven.\"")
+    #expect(one.corrected(by: "Zorven => Zorvan") == "Put the Zorvan in the Zorvenry, then \"the Zorvan.\"")
     #expect(one.corrected(by: "OK") == one.text && one.corrected(by: "dog => bat\nnonsense") == one.text)
-    #expect(one.corrected(by: "\"[category]\" => $1 \\ costs") == "Put the cat in the $1 \\ costs, then the cat.")
+    #expect(one.corrected(by: "[Zorvenry,] => $1 \\ costs,") == "Put the Zorven in the $1 \\ costs, then \"the Zorven.\"")
+}
+
+@Test func doesNotOverdoACorrection() {
+    #expect(doubtful().corrected(by: "Ask Murrowan about => Ask") == "Ask Murrowan about the plan.")
+    #expect(Heard(text: "Leave the red one by the door.").corrected(by: "the => their") == "Leave the red one by the door.")
+    let the = doubtful("\u{2581}the", choices: ["\u{2581}the", "\u{2581}their"], text: "Ask the about the plan.")
+    #expect(the.corrected(by: "the => their") == "Ask their about the plan.")
 }
 
 @Test func asksNoMoreAboutLearnedWords() {
@@ -862,8 +869,15 @@ private func heard(_ status: Int, _ reply: String, seconds: Int = 20, _ words: H
     book.remove(word: "Murrowen")
     (0..<5).forEach { _ in hearAgain() }
     #expect(book.words.isEmpty)
-    (0..<3).forEach { _ in book.learnWords(from: "Please read the test today.", putRight: "Please read the text today.", isEverydayWord: everyday) }
+    func hearText() { book.learnWords(from: "Please read the test today.", putRight: "Please read the text today.", isEverydayWord: everyday) }
+    hearText()
+    hearText()
+    book.learnWords(from: "That text is fine.", putRight: "That text is fine.", isEverydayWord: everyday)
+    hearText()
+    hearText()
     #expect(book.words.isEmpty)
+    hearText()
+    #expect(book.words == ["text"])
 }
 
 @Test func shortensLongPausesOnly() throws {

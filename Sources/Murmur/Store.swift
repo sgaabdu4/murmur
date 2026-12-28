@@ -125,15 +125,23 @@ final class Store {
     func tidied(_ text: String, heard: Heard, _ samples: [Float]) async -> Tidy.Outcome {
         guard let maker = tidying.active, !text.isEmpty else { return .kept }
         let heard = heard.unsettled(by: book)
-        guard maker.listens ? heard.doubts?.isEmpty != true : Tidy.isWorthwhile(text) else { return .kept }
+        guard maker.listens ? heard.doubts?.isEmpty != true : Tidy.isWorthwhile(text) else {
+            if maker.listens { learnWords(from: text, putRight: text) }
+            return .kept
+        }
         guard let key = await KeyBox.read(maker) else { return noted(.refused(Self.noKey(maker)), by: maker) }
         let model = tidying.models[maker] ?? ""
         guard maker.listens else { return noted(await tidy.tidy(text, with: maker, model: model, key: key, names: book.words), by: maker) }
-        let outcome = await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, pack: Squeeze.pack)
-        guard let better = outcome.text else { return noted(outcome, by: maker) }
-        let settled = Tidy.settle(.tidied(Cleaner.clean(better, book: book, isEverydayWord: Self.isEveryday)), for: text)
-        if let written = settled.text { change { $0.learnWords(from: text, putRight: written, isEverydayWord: Self.isEveryday) } }
-        return noted(settled, by: maker)
+        let outcome = noted(await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, pack: Squeeze.pack), by: maker)
+        let settled = outcome.text.map { Tidy.settle(.tidied(Cleaner.clean($0, book: book, isEverydayWord: Self.isEveryday)), for: text) } ?? outcome
+        learnWords(from: text, putRight: settled.text ?? text)
+        return settled
+    }
+
+    private func learnWords(from said: String, putRight now: String) {
+        var learned = book
+        learned.learnWords(from: said, putRight: now, isEverydayWord: Self.isEveryday)
+        if learned != book { change { $0 = learned } }
     }
 
     func getReady() async {

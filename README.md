@@ -57,18 +57,19 @@ There is nothing to train and no list to fill in. If it learned something you di
 Murmur works fully without this. If you add your own Anthropic, OpenAI or Gemini key in settings, a small AI model can also remove false starts, follow a change of mind ("Thursday, no sorry, Friday") and fix words that were misheard, including the ones on your list.
 
 - **Your key picks the model.** Anthropic uses Claude Haiku and OpenAI uses GPT Luna, always the newest one. With more than one key, you choose.
-- **Gemini also listens.** With a Gemini key, Murmur sends the recording itself to Google's Gemini Helium, but only when it is not sure what it heard. This fixes the most mistakes, and is the only choice that sends your voice.
+- **Gemini also listens.** With a Gemini key, Murmur sends the few seconds around a word it is not sure of to Google's Gemini Helium, with the text. It only puts misheard words right, and leaves false starts as they are. This fixes the most mistakes, and is the only choice that sends your voice.
+- **It learns.** A word Gemini keeps putting right joins your list, so Murmur gets it right by itself next time. Remove one and it stays off.
 - **Easy to turn off.** Click **Tidy with AI** in the menu of the Murmur icon. Your key stays for next time.
 - **See what it costs.** The same menu shows roughly what each company has cost you so far, in US dollars. Murmur works it out from prices listed in December 2026, so the bill from the company is the one to trust.
 - **Only when it helps.** Short dictations that already read well are not sent.
 - **Checked before it is typed.** If the answer is late, or it loses a number or a "not", or changes too much, Murmur types its own text instead. No check catches everything, so read back anything important.
-- **It costs little.** About 4 to 7 US cents for every 1,000 short dictations sent, paid to the company whose key you use. A newer model may be priced differently. It adds a little under a second to a typical one. Gemini costs more, about 1 US dollar for every 1,000 dictations, and adds one to two seconds to the ones it hears.
+- **It costs little.** About 4 to 7 US cents for every 1,000 short dictations sent, paid to the company whose key you use. A newer model may be priced differently. It adds a little under a second to a typical one. Gemini costs more, about 50 US cents for every 1,000 dictations, and adds one to two seconds to the ones it hears.
 
 ## Private and light
 
 - Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates, unless you turn on tidying with AI.
 - With tidying on, the text of a dictation that needs it goes to the company whose key you added, along with your list of words (the newest 100), so that it can put misheard ones right. If the list has people's names in it, those are sent too. Nothing is sent when you are in a password box.
-- Your voice is never sent to Anthropic or OpenAI. If you choose Gemini, recordings that Murmur is not sure about are sent to Google, and the rest stay on your computer. Use a key with billing turned on: Google may read and learn from what is sent with a free one, and does not allow free ones in the UK, the EU or Switzerland for this.
+- Your voice is never sent to Anthropic or OpenAI. If you choose Gemini, the few seconds around a word Murmur is not sure of are sent to Google, with the text and your list of words. The rest stays on your computer. Use a key with billing turned on: Google may read and learn from what is sent with a free one, and does not allow free ones in the UK, the EU or Switzerland for this.
 - Your key is kept in the Mac's Keychain or in Windows Credential Manager. Settings only show its last four characters.
 - Recordings are kept for 24 hours so mistakes can be fixed, then deleted. If Murmur is closed at the time, they are deleted when it next opens. You can turn this off in settings.
 - Mistakes and test sentences you choose to save stay until you delete them. **Show saved recordings** in the menu opens their folder.

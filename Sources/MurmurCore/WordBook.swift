@@ -23,9 +23,9 @@ public struct WordBook: Codable, Equatable, Sendable {
     /// The Mac owner's names. A dictation is far more likely to mean them than a lookalike such as Abbott.
     public var ownNames: Set<String>?
 
-    /// Unusual words a listening model has put right, and how often. One is only listed the second time.
+    /// Words a listening model has put right, and how often.
     private var putRight: [String: Int]?
-    static let timesPutRight = 2
+    static let timesPutRight = 2, timesForEverydayWord = 3
     private static let unwanted = -1000
 
     static let fixesForEverydayWord = 2
@@ -67,15 +67,17 @@ public struct WordBook: Codable, Equatable, Sendable {
 
     /// Lists a word that keeps being misheard, so the next time it is heard right and nobody has to be asked.
     public mutating func learnWords(from said: String, putRight now: String, isEverydayWord: (String) -> Bool) {
+        let keys = { (text: String) in text.split(whereSeparator: \.isWhitespace).map { splitPossessive(String($0).trimmingCharacters(in: .punctuationCharacters)).base.lowercased() } }
+        // A word it already gets right by itself, such as "their", needs no help.
+        for key in Set(keys(said)) where (putRight?[key] ?? 0) > 0 { putRight?[key] = nil }
         for change in ChangeFinder.changes(typed: said, now: now) where !change.meant.contains(where: \.isNumber) {
             for word in change.meant.split(separator: " ").map({ splitPossessive(String($0)).base }) {
                 let key = word.lowercased()
-                guard lettersOnly(word).count >= 4, !isEverydayWord(word), !change.heard.lowercased().contains(key),
-                    !words.contains(where: { $0.lowercased() == key }) else { continue }
+                guard lettersOnly(word).count >= 4, !keys(said).contains(key), !words.contains(where: { $0.lowercased() == key }) else { continue }
                 let times = (putRight?[key] ?? 0) + 1
                 guard times > 0 else { continue }
                 putRight = (putRight ?? [:]).merging([key: times]) { $1 }
-                if times >= Self.timesPutRight { add(word) }
+                if times >= (isEverydayWord(word) ? Self.timesForEverydayWord : Self.timesPutRight) { add(word) }
             }
         }
     }

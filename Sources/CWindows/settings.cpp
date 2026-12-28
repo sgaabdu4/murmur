@@ -163,7 +163,7 @@ void fillTidy(const MwSettings &s) {
     EnableWindow(at(keyAdd), !s.checks_key);
     SetWindowTextW(at(keyAdd), s.checks_key ? L"Checking" : L"Add");
     std::wstring note = s.maker < 0 ? L"Optional. Without a key, everything you say stays on this PC."
-        : s.maker == google ? L"When Murmur is not sure what it heard, that recording is sent to Google, with your list of words. The rest stay on this PC. Use a key with billing turned on, because Google may read and learn from what is sent with a free one. Keys are kept in Windows Credential Manager."
+        : s.maker == google ? L"When Murmur is unsure of a word, the few seconds around it go to Google, with the text and your list of words. Words it keeps putting right join your list. Use a key with billing turned on, because Google may read and learn from what is sent with a free one. Keys are kept in Windows Credential Manager."
         : std::wstring(L"Text that needs tidying is sent to ") + makers[s.maker] + L", with your list of words. Your voice stays on this PC. Keys are kept in Windows Credential Manager.";
     listens = s.maker == google;
     SetWindowTextW(at(tidyNote), note.c_str());

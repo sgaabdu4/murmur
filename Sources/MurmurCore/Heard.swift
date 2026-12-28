@@ -139,11 +139,29 @@ public struct Heard: Equatable, Sendable {
 
     /// Puts in corrections written as "wrong => right", one on each line.
     func corrected(by reply: String) -> String {
-        reply.split(whereSeparator: \.isNewline).reduce(text) { text, line in
+        var words = Self.words(text), doubtful = Set((doubts ?? []).map(\.word))
+        for line in reply.split(whereSeparator: \.isNewline) {
             let sides = line.components(separatedBy: "=>").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'[]")) }
-            guard sides.count == 2, !lettersOnly(sides[0]).isEmpty, sides[0] != sides[1] else { return text }
-            let whole = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: sides[0]) + "(?![\\p{L}\\p{N}])"
-            return text.replacingOccurrences(of: whole, with: NSRegularExpression.escapedTemplate(for: sides[1]), options: .regularExpression)
-        }.replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
+            guard sides.count == 2, sides[0] != sides[1] else { continue }
+            let wrong = Self.words(sides[0]).map(lettersOnly).filter { !$0.isEmpty }, right = lettersOnly(sides[1])
+            // It was only asked about misheard words, so it may not cut a sentence short.
+            guard !wrong.isEmpty, wrong.count <= words.count, !right.isEmpty, wrong.joined().count - right.count <= Self.mostLost else { continue }
+            var start = words.count - wrong.count
+            while start >= 0 {
+                let place = start..<start + wrong.count
+                start -= 1
+                // A short word such as "the" is only wrong where it was in doubt.
+                guard words[place].map(lettersOnly) == wrong, wrong.joined().count >= Self.telling || !doubtful.isDisjoint(with: place) else { continue }
+                let opens = words[place.lowerBound].prefix { !$0.isLetter && !$0.isNumber }
+                let ends = String(words[place.upperBound - 1].reversed().prefix { !$0.isLetter && !$0.isNumber && !sides[1].hasSuffix(String($0)) }.reversed())
+                let better = Self.words(opens + sides[1] + ends)
+                words.replaceSubrange(place, with: better)
+                doubtful = Set(doubtful.filter { !place.contains($0) }.map { $0 < place.lowerBound ? $0 : $0 + better.count - place.count })
+                start -= wrong.count - 1
+            }
+        }
+        return words.joined(separator: " ")
     }
+
+    private static let mostLost = 8, telling = 5
 }

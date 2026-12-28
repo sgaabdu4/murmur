@@ -102,6 +102,9 @@ if args[0] == "hear" {
     sent.sort()
     kept.sort()
     print("spent \(spent.withLock { $0 }) dollars")
+    var taught = book
+    for _ in 1...3 { for pair in all.values { taught.learnWords(from: pair[0], putRight: pair[1], isEverydayWord: isEveryday) } }
+    print("would learn: \(taught.words.filter { !book.words.contains($0) })")
     print("\(model): sent \(sent.count) of \(all.count), middle time \(sent[sent.count / 2]), slowest \(sent.last!); not sent, middle time \(kept[kept.count / 2])")
 } else if args[0] == "replay" {
     var book = try JSONDecoder().decode(WordBook.self, from: Data(contentsOf: URL(filePath: args[2])))
