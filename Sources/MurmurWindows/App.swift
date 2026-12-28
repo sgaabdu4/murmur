@@ -150,6 +150,7 @@ final class App {
         pill.reset()
         pill.state = .listening
         Task { try? await transcriber.load() }
+        Task { await store.getReady() }
         starting = Task { await recorder.start(microphone: store.choices.microphone) }
         Task {
             guard await starting?.value == false else { return }
@@ -177,9 +178,11 @@ final class App {
         pill.state = .working
         let look = await Field.focused()
         do {
-            let heard = try await transcriber.transcribe(samples, words: store.book.words)
+            let hearing = pastes && !look.isPassword ? store.hearing(samples) : nil
+            defer { hearing?.cancel() }
+            let heard = try await transcriber.transcribe(samples, words: store.book.words, whenUnsure: hearing?.start)
             let plain = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
-            let outcome = pastes && !look.isPassword ? await store.tidied(plain) : .kept
+            let outcome = pastes && !look.isPassword ? await store.tidied(plain, hearing: hearing) : .kept
             let text = outcome.text ?? plain
             last = (samples, heard, text)
             let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: plain, tidied: outcome.text)

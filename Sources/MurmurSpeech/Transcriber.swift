@@ -42,10 +42,15 @@ public actor Transcriber {
         return loaded
     }
 
-    public func transcribe(_ samples: [Float], words: [String] = []) async throws -> String {
+    /// Says so as early as it can when it was not sure what it heard.
+    public func transcribe(_ samples: [Float], words: [String] = [], whenUnsure: (@Sendable () -> Void)? = nil) async throws -> String {
         let manager = try await ready()
         manager.favour(words)
-        defer { sleepLater() }
+        if let tells = manager.whenUnsure { tells(whenUnsure) } else { whenUnsure?() }
+        defer {
+            manager.whenUnsure?(nil)
+            sleepLater()
+        }
         let listening = Listening(quietAround: tuning.quietAround, ignoresNoise: ears == .cohere)
         guard let answer = try await listening.hear(samples, write: { Result(asr: try await manager.write($0)) }) else { return "" }
         secondLooks += answer.secondLooks

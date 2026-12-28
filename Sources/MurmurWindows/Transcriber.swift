@@ -42,11 +42,15 @@ actor Transcriber {
         sleepLater()
     }
 
-    func transcribe(_ samples: [Float], words: [String] = []) async throws -> String {
+    func transcribe(_ samples: [Float], words: [String] = [], whenUnsure: (@Sendable () -> Void)? = nil) async throws -> String {
         let speech = try ready()
         defer { sleepLater() }
         let listening = Listening(quietAround: 0.1, ignoresNoise: true)
-        return try await listening.hear(samples, write: { try Self.write($0, words.joined(separator: "\n"), speech) })?.text ?? ""
+        return try await listening.hear(samples, write: {
+            let (result, leastSure) = try Self.write($0, words.joined(separator: "\n"), speech)
+            if leastSure < Sureness.enough { whenUnsure?() }
+            return result
+        })?.text ?? ""
     }
 
     private func ready() throws -> Open {
@@ -61,7 +65,7 @@ actor Transcriber {
         return made
     }
 
-    private static func write(_ samples: [Float], _ words: String, _ open: Open) throws -> Result {
+    private static func write(_ samples: [Float], _ words: String, _ open: Open) throws -> (Result, leastSure: Float) {
         var heard = MwHeard()
         var problem: UnsafeMutablePointer<CChar>?
         guard mw_speech_run(open.speech, samples, Int32(samples.count), words, &heard, &problem) else {
@@ -69,7 +73,7 @@ actor Transcriber {
         }
         defer { mw_heard_free(&heard) }
         let words = UnsafeBufferPointer(start: heard.words, count: Int(heard.count)).map { $0.from...$0.to }
-        return Result(text: String(cString: heard.text), words: words)
+        return (Result(text: String(cString: heard.text), words: words), heard.least_sure)
     }
 
     private func sleepLater() {

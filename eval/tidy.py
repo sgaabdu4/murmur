@@ -62,8 +62,7 @@ class Model:
         return max((m for m in reply["data"] if re.fullmatch(plain, m["id"])), key=lambda m: m[date])["id"]
 
     def tidy(self, said):
-        names = [n for n in NAMES if n.lower() in said.lower()]
-        prompt = self.prompt + (f" Spell these names exactly as written: {', '.join(names)}" if names else "")
+        prompt = self.prompt + f" Words they often use, which may have been misheard as something that sounds similar: {', '.join(NAMES)}. Use one only where it clearly fits."
         said = f"<dictation>\n{said}\n</dictation>"
         limit = 1024 + len(said)
         if self.maker == "anthropic":

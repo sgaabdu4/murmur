@@ -85,7 +85,14 @@ Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
 $seen = @{}
 Wait-For 60 { (Notice) -match "of 421" } | Out-Null
 Picture "0-downloading"
-$arrived = Wait-For 180 { $now = Notice; if ($now -match "(\d+) of 421") { $seen[$Matches[1]] = 1 }; (Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now }
+# A slow connection is fine, but one that stops for a minute is not.
+$last = @{ change = Get-Date }
+Wait-For 600 {
+    $now = Notice
+    if ($now -match "(\d+) of 421" -and -not $seen[$Matches[1]]) { $seen[$Matches[1]] = 1; $last.change = Get-Date }
+    $script:arrived = [bool](Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now
+    $script:arrived -or ((Get-Date) - $last.change).TotalSeconds -gt 60
+} | Out-Null
 Check "Try again downloads the model" $arrived (Notice)
 Check "The amount goes up on screen" ($seen.Count -gt 1) ("{0} different amounts seen" -f $seen.Count)
 Stop-Process $blocked.Id
@@ -94,9 +101,12 @@ $blocked.WaitForExit()
 New-Item -ItemType Directory -Force "$Out\clips" | Out-Null
 Say "Please book the meeting for Thursday afternoon." "$Out\clips\one.wav"
 Say "Um, I need twenty five copies of the report, and then we can go home." "$Out\clips\two.wav"
-$took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"" -Wait -PassThru }
+$took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"", "--small", "`"$Out\clips`"" -Wait -PassThru }
 Check "It reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
 Get-Content "$Out\heard.json" -Encoding utf8
+$loud = Get-ChildItem "$Out\clips\*.wav" | Sort-Object Name
+$small = Get-ChildItem "$Out\clips\*.mp3" | Sort-Object Name
+Check "It makes recordings small enough to send" ($small.Count -eq $loud.Count -and ($small | Measure-Object Length -Sum).Sum -gt 1000) ("{0:n0} KB became {1:n0} KB" -f (($loud | Measure-Object Length -Sum).Sum / 1KB), (($small | Measure-Object Length -Sum).Sum / 1KB))
 
 New-Item -ItemType Directory -Force "$Out\names" | Out-Null
 Say "Please send the invoice to Mirrowen today." "$Out\names\name.wav"
@@ -232,6 +242,8 @@ Try-Key "sk-ant-api03-thisisnotarealkey000000"
 Check "Anthropic is reached and a wrong key is explained" (Wait-For 25 { Says "Anthropic did not accept" })
 Try-Key "sk-proj-thisisnotarealkey000000"
 Check "OpenAI is reached and a wrong key is explained" (Wait-For 25 { Says "OpenAI did not accept" })
+Try-Key ("AIza" + "Sythisisnotarealkey0000000000000000")
+Check "Google is reached and a wrong key is explained" (Wait-For 25 { Says "Google did not accept" })
 Check "A wrong key is not kept" (-not ((cmdkey /list) -match "Murmur/"))
 Picture "7-wrong-key"
 

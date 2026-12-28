@@ -13,12 +13,17 @@ void mw_free(char *text);
 
 // Speech
 typedef struct { double from, to; } MwSpan;
-typedef struct { char *text; MwSpan *words; int32_t count; } MwHeard;
+// The lowest certainty of any piece, from 0 to 1.
+typedef struct { char *text; MwSpan *words; int32_t count; float least_sure; } MwHeard;
 void *mw_speech_open(const char *folder, const char *model, int32_t threads, char **problem);
 // It leans towards the listed names, one on each line, when it is not sure what it heard.
 bool mw_speech_run(void *speech, const float *samples, int32_t count, const char *names, MwHeard *heard, char **problem);
 void mw_heard_free(MwHeard *heard);
 void mw_speech_close(void *speech);
+
+// Makes 16 kHz sound into a small MP3, or nothing when this copy of Windows cannot. Free it with mw_free_sound.
+uint8_t *mw_squeeze(const float *samples, int32_t count, int32_t *size);
+void mw_free_sound(uint8_t *sound);
 
 // Files
 typedef void (*MwProgress)(void *context, double part);
@@ -87,10 +92,10 @@ typedef struct {
     const char *problem;
     const char *words;
     const char *fixes;
-    // Tidying with AI. The maker is 0 for Anthropic, 1 for OpenAI and -1 for none. An ending is empty when there is no key.
+    // Tidying with AI. The maker is 0 for Anthropic, 1 for OpenAI, 2 for Google and -1 for none. An ending is empty when there is no key.
     bool tidies, checks_key;
     int32_t maker;
-    const char *endings[2];
+    const char *endings[3];
     const char *tidy_problem;
 } MwSettings;
 typedef enum {

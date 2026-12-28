@@ -76,7 +76,7 @@ final class Store {
 
     private func addKey(_ key: String) async {
         guard !checksKey else { return }
-        guard let maker = Maker(key: key) else { return tidyProblem = "That does not look like an Anthropic or OpenAI key." }
+        guard let maker = Maker(key: key) else { return tidyProblem = "That does not look like an Anthropic, OpenAI or Gemini key." }
         checksKey = true
         defer { checksKey = false }
         let model: String
@@ -95,14 +95,32 @@ final class Store {
         tidyProblem = nil
     }
 
-    func tidied(_ text: String) async -> Tidy.Outcome {
-        guard let maker = tidying.active, Tidy.isWorthwhile(text) else { return .kept }
-        guard let key = taken(mw_secret_read(maker.name)) else {
-            tidyProblem = "The \(maker.name) key is missing from Windows Credential Manager. Please add it again."
-            return .refused(tidyProblem!)
+    func tidied(_ text: String, hearing: Hearing?) async -> Tidy.Outcome {
+        guard let maker = tidying.active, !text.isEmpty else { return .kept }
+        if maker.listens { return await hearing?.outcome().map { noted(Tidy.settle($0, for: text), by: maker) } ?? .kept }
+        guard Tidy.isWorthwhile(text) else { return .kept }
+        guard let key = taken(mw_secret_read(maker.name)) else { return noted(.refused(Self.noKey(maker)), by: maker) }
+        return noted(await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words), by: maker)
+    }
+
+    /// Someone who chose Gemini has it listen as well, but only when the speech model is unsure.
+    func hearing(_ samples: [Float]) -> Hearing? {
+        guard let maker = tidying.active, maker.listens else { return nil }
+        return Hearing { [tidy, model = tidying.models[maker] ?? "", names = book.words] in
+            guard let key = taken(mw_secret_read(maker.name)) else { return .refused(Self.noKey(maker)) }
+            return await tidy.hear(samples, with: maker, model: model, key: key, names: names, pack: Squeeze.pack)
         }
-        let outcome = await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words)
-        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, key: key, isGone: outcome == .gone) } }
+    }
+
+    func getReady() async {
+        guard let maker = tidying.active, maker.listens, let model = tidying.models[maker], let key = taken(mw_secret_read(maker.name)) else { return }
+        await tidy.getReady(for: maker, model: model, key: key)
+    }
+
+    private nonisolated static func noKey(_ maker: Maker) -> String { "The \(maker.name) key is missing from Windows Credential Manager. Please add it again." }
+
+    private func noted(_ outcome: Tidy.Outcome, by maker: Maker) -> Tidy.Outcome {
+        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, isGone: outcome == .gone) } }
         switch outcome {
         case .tidied: if tidyProblem != nil { tidyProblem = nil }
         case .kept, .gone: break
@@ -111,8 +129,9 @@ final class Store {
         return outcome
     }
 
-    private func look(for maker: Maker, key: String, isGone: Bool) async {
+    private func look(for maker: Maker, isGone: Bool) async {
         choices.tidying?.looked(for: maker)
+        guard let key = taken(mw_secret_read(maker.name)) else { return }
         switch await tidy.newest(for: maker, key: key, using: isGone ? nil : tidying.models[maker]) {
         case .model(let newest): choices.tidying?.use(newest, for: maker)
         case .problem(let why): if isGone { tidyProblem = why }
@@ -142,13 +161,15 @@ final class Store {
                         all.fixes = fixes
                         all.tidies = tidying.isOn
                         all.checks_key = checksKey
-                        all.maker = tidying.maker.map { $0 == .anthropic ? 0 : 1 } ?? -1
+                        all.maker = tidying.maker.flatMap { Maker.allCases.firstIndex(of: $0) }.map(Int32.init) ?? -1
                         (tidying.endings[.anthropic] ?? "").withCString { first in
                             (tidying.endings[.openAI] ?? "").withCString { second in
-                                (tidyProblem ?? "").withCString { wrong in
-                                    all.endings = (first, second)
-                                    all.tidy_problem = wrong
-                                    use(&all)
+                                (tidying.endings[.google] ?? "").withCString { third in
+                                    (tidyProblem ?? "").withCString { wrong in
+                                        all.endings = (first, second, third)
+                                        all.tidy_problem = wrong
+                                        use(&all)
+                                    }
                                 }
                             }
                         }
@@ -175,10 +196,10 @@ final class Store {
         case MW_REMOVE_FIX: if let fix = book.fixes.first(where: { $0.heard == text }) { change { $0.remove(fix: fix) } }
         case MW_TRY_AGAIN: tryAgain()
         case MW_SET_TIDIES: changeTidying { $0.isOn = number != 0 }
-        case MW_SET_MAKER: changeTidying { $0.choose(number == 0 ? .anthropic : .openAI) }
+        case MW_SET_MAKER: changeTidying { $0.choose(Maker.allCases[Int(number)]) }
         case MW_ADD_KEY: Task { await addKey(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
         case MW_REMOVE_KEY:
-            let maker = number == 0 ? Maker.anthropic : .openAI
+            let maker = Maker.allCases[Int(number)]
             mw_secret_remove(maker.name)
             changeTidying { $0.remove(maker) }
         default: break

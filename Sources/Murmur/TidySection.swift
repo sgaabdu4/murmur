@@ -12,7 +12,7 @@ struct TidySection: View {
             if let maker = store.tidying.maker {
                 Toggle(isOn: $store.tidying.isOn) {
                     Text("Tidy what I say")
-                    Text("Fixes slips and removes false starts. Used only when a dictation needs it.")
+                    Text(maker.listens ? "Listens again when Murmur is not sure what it heard, and removes false starts." : "Fixes slips and removes false starts. Used only when a dictation needs it.")
                 }
                 if store.tidying.makers.count > 1 {
                     Picker("Model", selection: Binding(get: { maker }, set: { store.tidying.choose($0) })) {
@@ -31,7 +31,7 @@ struct TidySection: View {
                 }
             }
             HStack {
-                SecureField("Key", text: $newKey, prompt: Text(store.tidying.maker == nil ? "Paste an Anthropic or OpenAI key" : "Paste another key"))
+                SecureField("Key", text: $newKey, prompt: Text(store.tidying.maker == nil ? "Paste an Anthropic, OpenAI or Gemini key" : "Paste another key"))
                     .labelsHidden().onSubmit(add)
                 if isChecking { ProgressView().controlSize(.small) }
                 Button("Add", action: add).disabled(isChecking)
@@ -46,7 +46,10 @@ struct TidySection: View {
 
     private var note: String {
         guard let maker = store.tidying.maker else { return "Optional. Without a key, everything you say stays on this Mac." }
-        return "Text that needs tidying is sent to \(maker.name). Your voice stays on this Mac. Keys are kept in your Mac's Keychain."
+        if maker.listens {
+            return "When Murmur is not sure what it heard, that recording is sent to \(maker.name), with your list of words. The rest stay on this Mac. Use a key with billing turned on, because Google may read and learn from what is sent with a free one. Keys are kept in your Mac's Keychain."
+        }
+        return "Text that needs tidying is sent to \(maker.name), with your list of words. Your voice stays on this Mac. Keys are kept in your Mac's Keychain."
     }
 
     private func add() {

@@ -1,6 +1,7 @@
 #include "common.h"
 #include <atomic>
 #include <algorithm>
+#include <mutex>
 #include <wincred.h>
 #include <winhttp.h>
 
@@ -15,16 +16,27 @@ struct Internet {
 
 std::atomic<bool> usesProxy{false};
 
+// Kept open, so the next question can use the connection the last one made.
+HINTERNET sessionFor(bool proxy) {
+    static std::mutex lock;
+    static HINTERNET kept[2] = {};
+    std::lock_guard<std::mutex> hold(lock);
+    HINTERNET &session = kept[proxy];
+    if (!session) {
+        session = WinHttpOpen(L"Murmur", proxy ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+        BOOL both = TRUE;
+        WinHttpSetOption(session, WINHTTP_OPTION_IPV6_FAST_FALLBACK, &both, sizeof(both));
+    }
+    return session;
+}
+
 int ask(const std::wstring &host, const std::wstring &path, const std::wstring &headers, const std::string *body, bool proxy, ULONGLONG end, std::string &reply) {
     auto left = [&] { ULONGLONG now = GetTickCount64(); return now < end ? (int)(end - now) : 0; };
     if (!left()) return 0;
-    Internet session{WinHttpOpen(L"Murmur", proxy ? WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY : WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0)};
-    int connect = proxy ? left() : std::max(1000, left() / 2);
-    WinHttpSetTimeouts(session.h, connect, connect, left(), left());
-    BOOL both = TRUE;
-    WinHttpSetOption(session.h, WINHTTP_OPTION_IPV6_FAST_FALLBACK, &both, sizeof(both));
-    Internet connection{WinHttpConnect(session.h, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    Internet connection{WinHttpConnect(sessionFor(proxy), host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0)};
     Internet request{WinHttpOpenRequest(connection.h, body ? L"POST" : L"GET", path.c_str(), nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)};
+    int connect = proxy ? left() : std::max(1000, left() / 2);
+    WinHttpSetTimeouts(request.h, connect, connect, left(), left());
     // The key must never follow a redirect to another address.
     DWORD off = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES;
     if (!request.h || !WinHttpSetOption(request.h, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off))) return 0;

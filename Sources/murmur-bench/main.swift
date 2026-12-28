@@ -46,7 +46,7 @@ let settings = ProcessInfo.processInfo.environment
 if let quiet = settings["QUIET"].flatMap(Double.init) { tuning.quietAround = quiet }
 let names = settings["WORDS"]?.components(separatedBy: ",") ?? ["Claude", "Codex", "Abid", "Abdul", "Gafoor"]
 guard args.count >= 3 else {
-    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench write HEARD.json WRITTEN.json\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench tidy anthropic|openAI SAID.json WROTE.json (the key comes from the environment)\nmurmur-bench score CASES.tsv HEARD.json [show]")
+    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench write HEARD.json WRITTEN.json\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench tidy anthropic|openAI SAID.json WROTE.json (the key comes from the environment)\nmurmur-bench listen AUDIO_FOLDER HEARD.json (the key comes from GEMINI_API_KEY)\nmurmur-bench score CASES.tsv HEARD.json [show]")
     exit(2)
 }
 
@@ -76,6 +76,29 @@ if args[0] == "hear" {
     await transcriber.unload()
     try await Task.sleep(for: .seconds(2))
     print("after unloading: \(memoryMB()) MB")
+} else if args[0] == "listen" {
+    let key = settings["GEMINI_API_KEY"]!
+    let tidy = Tidy(send: Web.send), transcriber = Transcriber(ears: ears, tuning: tuning)
+    guard case .model(let model) = await tidy.newest(for: .google, key: key) else { exit(1) }
+    try await transcriber.load()
+    var book = WordBook(words: names)
+    book.ownNames = Set(NSFullUserName().split(separator: " ").map(String.init))
+    var all: [String: [String]] = [:]
+    var sent: [Duration] = [], kept: [Duration] = []
+    let files = try FileManager.default.contentsOfDirectory(at: URL(filePath: args[1]), includingPropertiesForKeys: nil)
+    for file in files.filter({ $0.pathExtension == "wav" }).sorted(by: { $0.path < $1.path }) {
+        let audio = try Diary.read(file), from = ContinuousClock.now
+        let hearing = Hearing { [names] in await tidy.hear(audio, with: .google, model: model, key: key, names: names, pack: Squeeze.pack) }
+        let heard = try await transcriber.transcribe(audio, words: names, whenUnsure: { hearing.start() })
+        let plain = Cleaner.clean(heard, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
+        let raw = await hearing.outcome(), outcome = raw.map { Tidy.settle($0, for: plain) }
+        if raw == nil { kept.append(ContinuousClock.now - from) } else { sent.append(ContinuousClock.now - from) }
+        all[file.lastPathComponent] = [plain, outcome?.text ?? plain, raw.map { "\($0)" } ?? "not sent"]
+    }
+    try JSONEncoder().encode(all).write(to: URL(filePath: args[2]))
+    sent.sort()
+    kept.sort()
+    print("\(model): sent \(sent.count) of \(all.count), middle time \(sent[sent.count / 2]), slowest \(sent.last!); not sent, middle time \(kept[kept.count / 2])")
 } else if args[0] == "replay" {
     var book = try JSONDecoder().decode(WordBook.self, from: Data(contentsOf: URL(filePath: args[2])))
     book.ownNames = Set(NSFullUserName().split(separator: " ").map(String.init))

@@ -104,7 +104,7 @@ final class Store {
 
     /// Says what is wrong, or nothing when the key works and is kept.
     func addKey(_ key: String) async -> String? {
-        guard let maker = Maker(key: key) else { return "That does not look like an Anthropic or OpenAI key." }
+        guard let maker = Maker(key: key) else { return "That does not look like an Anthropic, OpenAI or Gemini key." }
         let model: String
         switch await tidy.newest(for: maker, key: key) {
         case .model(let newest): model = newest
@@ -120,14 +120,32 @@ final class Store {
         tidying.remove(maker)
     }
 
-    func tidied(_ text: String) async -> Tidy.Outcome {
-        guard let maker = tidying.active, Tidy.isWorthwhile(text) else { return .kept }
-        guard let key = await KeyBox.read(maker) else {
-            tidyProblem = "The \(maker.name) key is missing from your Keychain. Please add it again."
-            return .refused(tidyProblem!)
+    func tidied(_ text: String, hearing: Hearing?) async -> Tidy.Outcome {
+        guard let maker = tidying.active, !text.isEmpty else { return .kept }
+        if maker.listens { return await hearing?.outcome().map { noted(Tidy.settle($0, for: text), by: maker) } ?? .kept }
+        guard Tidy.isWorthwhile(text) else { return .kept }
+        guard let key = await KeyBox.read(maker) else { return noted(.refused(Self.noKey(maker)), by: maker) }
+        return noted(await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words), by: maker)
+    }
+
+    /// Someone who chose Gemini has it listen as well, but only when the speech model is unsure.
+    func hearing(_ samples: [Float]) -> Hearing? {
+        guard let maker = tidying.active, maker.listens else { return nil }
+        return Hearing { [tidy, model = tidying.models[maker] ?? "", names = book.words] in
+            guard let key = await KeyBox.read(maker) else { return .refused(Self.noKey(maker)) }
+            return await tidy.hear(samples, with: maker, model: model, key: key, names: names, pack: Squeeze.pack)
         }
-        let outcome = await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words)
-        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, key: key, isGone: outcome == .gone) } }
+    }
+
+    func getReady() async {
+        guard let maker = tidying.active, maker.listens, let model = tidying.models[maker], let key = await KeyBox.read(maker) else { return }
+        await tidy.getReady(for: maker, model: model, key: key)
+    }
+
+    private nonisolated static func noKey(_ maker: Maker) -> String { "The \(maker.name) key is missing from your Keychain. Please add it again." }
+
+    private func noted(_ outcome: Tidy.Outcome, by maker: Maker) -> Tidy.Outcome {
+        if outcome == .gone || tidying.shouldLook(for: maker) { Task { await look(for: maker, isGone: outcome == .gone) } }
         switch outcome {
         case .tidied: tidyProblem = nil
         case .kept, .gone: break
@@ -136,8 +154,9 @@ final class Store {
         return outcome
     }
 
-    private func look(for maker: Maker, key: String, isGone: Bool) async {
+    private func look(for maker: Maker, isGone: Bool) async {
         tidying.looked(for: maker)
+        guard let key = await KeyBox.read(maker) else { return }
         switch await tidy.newest(for: maker, key: key, using: isGone ? nil : tidying.models[maker]) {
         case .model(let newest): tidying.use(newest, for: maker)
         case .problem(let why): if isGone { tidyProblem = why }

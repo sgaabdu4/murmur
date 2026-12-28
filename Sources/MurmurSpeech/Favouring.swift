@@ -1,5 +1,7 @@
+import Accelerate
 import CoreML
 import Foundation
+import MurmurCore
 import Synchronization
 
 /// Splits a word into the pieces the speech model writes with.
@@ -36,7 +38,10 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
     private let pieces: Pieces
     private let strength: Strength
     private struct Word { var pieces: [Pieces.Piece], opens: Bool }
-    private struct State { var words: [Word] = [], written: [ObjectIdentifier: [Int]] = [:] }
+    private struct State {
+        var words: [Word] = [], written: [ObjectIdentifier: [Int]] = [:]
+        var unsure: (@Sendable () -> Void)?
+    }
     private let state = Mutex(State())
     private static let sure = 3
 
@@ -58,6 +63,24 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
         state.withLock { $0.words = split }
     }
 
+    /// Calls back once, as soon as one choice was a close call.
+    func whenUnsure(_ tell: (@Sendable () -> Void)?) { state.withLock { $0.unsure = tell } }
+
+    /// The first few pieces only set the model up, so what it would have written there means nothing.
+    private static let setUp = 4
+
+    private func checkSure(_ output: any MLFeatureProvider, at place: Int) {
+        guard place >= Self.setUp, state.withLock({ $0.unsure != nil }), let scores = output.featureValue(for: "logits")?.multiArrayValue else { return }
+        let all = MLShapedArray<Float>(converting: scores).scalars
+        let best = vDSP.maximum(all)
+        guard 1 / vDSP.sum(vForce.exp(vDSP.add(-best, all))) < Sureness.enough else { return }
+        let tell = state.withLock { state in
+            defer { state.unsure = nil }
+            return state.unsure
+        }
+        tell?()
+    }
+
     override func prediction(from input: any MLFeatureProvider) throws -> any MLFeatureProvider {
         raise(try decoder.prediction(from: input), for: input)
     }
@@ -68,6 +91,7 @@ final class FavouringDecoder: MLModel, @unchecked Sendable {
 
     private func raise(_ output: any MLFeatureProvider, for input: any MLFeatureProvider) -> any MLFeatureProvider {
         guard let id = input.featureValue(for: "input_id")?.multiArrayValue, let place = input.featureValue(for: "position_id")?.multiArrayValue else { return output }
+        checkSure(output, at: place[0].intValue)
         let written = remember(id[0].intValue, at: place[0].intValue, in: ObjectIdentifier(id))
         let (raised, isWhole) = raises(after: written)
         guard isWhole || !raised.isEmpty, let scores = output.featureValue(for: "logits")?.multiArrayValue else { return output }

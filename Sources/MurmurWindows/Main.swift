@@ -29,7 +29,7 @@ enum Main {
         Screen.run()
     }
 
-    /// Writes down a folder of sound files, to compare one computer with another.
+    /// Writes down a folder of sound files, to compare one computer with another. "--small" is a folder for the sound as it would be sent.
     private static func read(_ folder: String, to file: String) async {
         do {
             if !Transcriber.isDownloaded { try await Transcriber.download { _ in } }
@@ -39,9 +39,13 @@ enum Main {
             for sound in try FileManager.default.contentsOfDirectory(at: URL(filePath: folder), includingPropertiesForKeys: nil) where sound.pathExtension == "wav" {
                 let samples = try Diary.read(sound)
                 let from = ContinuousClock.now
-                let heard = try await transcriber.transcribe(samples, words: book.words)
+                let hearing = Hearing { .kept }
+                let heard = try await transcriber.transcribe(samples, words: book.words, whenUnsure: hearing.start)
                 let took = ContinuousClock.now - from
-                all[sound.lastPathComponent] = [heard, Cleaner.clean(heard, book: book, isEverydayWord: { mw_is_everyday($0) }), "\(took)"]
+                if let folder = value(after: "--small"), let small = Squeeze.pack(samples) {
+                    try small.data.write(to: URL(filePath: folder + "\\" + sound.deletingPathExtension().lastPathComponent + ".mp3"))
+                }
+                all[sound.lastPathComponent] = [heard, Cleaner.clean(heard, book: book, isEverydayWord: { mw_is_everyday($0) }), "\(took)", await hearing.outcome() == nil ? "sure" : "unsure"]
             }
             let writer = JSONEncoder()
             writer.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -2,13 +2,24 @@ import Foundation
 
 enum Wav {
     static func pack(_ samples: [Float]) -> Data {
-        var data = Data(capacity: 44 + samples.count * 4)
+        write(kind: 3, size: 4, count: samples.count) { data in samples.withUnsafeBytes { data.append(contentsOf: $0) } }
+    }
+
+    /// Half the size, for sending.
+    static func packSmall(_ samples: [Float]) -> Data {
+        write(kind: 1, size: 2, count: samples.count) { data in
+            for x in samples { withUnsafeBytes(of: Int16(max(-1, min(1, x)) * 32767).littleEndian) { data.append(contentsOf: $0) } }
+        }
+    }
+
+    private static func write(kind: Int, size: Int, count: Int, sound: (inout Data) -> Void) -> Data {
+        var data = Data(capacity: 44 + count * size)
         func add(_ text: String) { data.append(contentsOf: text.utf8) }
         func add<N: FixedWidthInteger>(_ number: N) { withUnsafeBytes(of: number.littleEndian) { data.append(contentsOf: $0) } }
-        add("RIFF"); add(UInt32(36 + samples.count * 4)); add("WAVEfmt "); add(UInt32(16))
-        add(UInt16(3)); add(UInt16(1)); add(UInt32(Sound.rate)); add(UInt32(Sound.rate * 4)); add(UInt16(4)); add(UInt16(32))
-        add("data"); add(UInt32(samples.count * 4))
-        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        add("RIFF"); add(UInt32(36 + count * size)); add("WAVEfmt "); add(UInt32(16))
+        add(UInt16(kind)); add(UInt16(1)); add(UInt32(Sound.rate)); add(UInt32(Sound.rate * size)); add(UInt16(size)); add(UInt16(size * 8))
+        add("data"); add(UInt32(count * size))
+        sound(&data)
         return data
     }
 

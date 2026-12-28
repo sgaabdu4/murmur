@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import MurmurCore
@@ -739,6 +740,7 @@ func leavesPlainWordsAndNumbersAlone(_ heard: String, _ wanted: String) {
     ("Move the call to 2:00 pm, or was it 2:30, yeah 2:30, and tell Ines.", "Move the call to 2:30 pm and tell Ines."),
     ("We are gonna make it really, really awesome, right?", "We're going to make it really, really awesome, right?"),
     ("It takes one hour or, or seven days.", "It takes 1 hour or 7 days."),
+    ("Look at my previous reapers and set it up on superbase and upright.", "Look at my previous repos and set it up on Supabase and Appwrite."),
 ])
 func trustsAGoodTidy(_ said: String, _ written: String) { #expect(Tidy.isSafe(written, for: said)) }
 
@@ -783,13 +785,67 @@ private func answered(_ status: Int, _ reply: String, by maker: Maker = .anthrop
     #expect(await answered(404, "{}") == .gone)
 }
 
-@Test func sendsOnlyTheNamesThatWereSaid() throws {
-    let body = try #require(Tidy.body("Ask Murrowen about it.", for: .openAI, model: "m", names: ["Murrowen", "Brontell"]))
+@Test func sendsTheNewestListedWords() throws {
+    let many = ["Murrowen", "Brontell"] + (1...150).map { "word\($0)x" }
+    let body = try #require(Tidy.body("Ask her about it.", for: .openAI, model: "m", names: many))
     let text = String(decoding: body, as: UTF8.self)
-    #expect(text.contains("exactly as written: Murrowen") && !text.contains("Brontell"))
+    #expect(text.contains("Murrowen, Brontell, word1x") && text.contains("word98x") && !text.contains("word99x"))
+    let none = try #require(Tidy.body("Ask her about it.", for: .openAI, model: "m", names: []))
+    #expect(!String(decoding: none, as: UTF8.self).contains("Words they often use"))
+}
+
+private let gem = #"{"candidates":[{"content":{"parts":[{"text":"secret","thought":true},{"text":"Can we meet on Friday?\n"}]},"finishReason":"STOP"}]}"#
+
+private func heard(_ status: Int, _ reply: String, seconds: Int = 2) async -> Tidy.Outcome {
+    let samples = [Float](repeating: 0.1, count: seconds * Sound.rate)
+    let tidy = Tidy { ask in
+        #expect(ask.path == "/v1beta/models/m:generateContent" && String(decoding: ask.body ?? Data(), as: UTF8.self).contains("Murrowen"))
+        return (status, Data(reply.utf8))
+    }
+    return Tidy.settle(await tidy.hear(samples, with: .google, model: "m", key: "k", names: ["Murrowen"], pack: { _ in nil }), for: messy)
+}
+
+@Test func listensToTheRecording() async {
+    #expect(await heard(200, gem) == .tidied("Can we meet on Friday?"))
+    #expect(await heard(200, gem.replacingOccurrences(of: "STOP", with: "SAFETY")) == .kept)
+    #expect(await heard(200, gem.replacingOccurrences(of: "Can we meet on Friday?", with: "Sure, 45 people can meet at the usual place tomorrow")) == .kept)
+    #expect(await heard(400, #"{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"#) == .refused("Google did not accept that key. Check that you copied all of it."))
+    #expect(await heard(503, "{}") == .kept)
+    #expect(await heard(404, "{}") == .gone)
+    #expect(await heard(200, gem, seconds: 601) == .kept)
+}
+
+@Test func asksOnlyOnceAndOnlyWhenUnsure() async {
+    let count = Mutex(0)
+    let hearing = Hearing {
+        count.withLock { $0 += 1 }
+        return .tidied("Yes.")
+    }
+    #expect(await hearing.outcome() == nil)
+    hearing.start()
+    hearing.start()
+    #expect(await hearing.outcome() == .tidied("Yes."))
+    #expect(count.withLock { $0 } == 1)
+}
+
+@Test func shortensLongPausesOnly() throws {
+    func tone(_ seconds: Double, _ level: Float) -> [Float] { (0..<Int(seconds * Double(Sound.rate))).map { level * sin(Float($0) * 0.3) } }
+    let quiet = tone(3, 0.0005)
+    let long = Sound.withoutPauses(tone(1, 0.2) + quiet + tone(1, 0.2))
+    #expect(abs(Double(long.count) / Double(Sound.rate) - 2.4) < 0.1)
+    let short = tone(1, 0.2) + tone(0.6, 0.0005) + tone(1, 0.2)
+    #expect(Sound.withoutPauses(short) == short)
+    let whisper = tone(1, 0.002) + tone(1, 0.001) + tone(1, 0.002)
+    #expect(Sound.withoutPauses(whisper) == whisper)
+    #expect(Sound.withoutPauses([]).isEmpty)
+    let back = try Wav.unpack(Wav.packSmall(short))
+    #expect(back.count == short.count && zip(back, short).allSatisfy { abs($0 - $1) < 0.0001 })
 }
 
 @Test func theKeyPicksTheMaker() {
+    #expect(Maker(key: "AIza" + "Sy000000000000000000000000000000000") == .google)
+    #expect(Maker(key: "AQ.Ab0000000000000000-_") == .google)
+    #expect(Maker(key: "sk-proj-00000000.00000000") == nil)
     #expect(Maker(key: fakeKey) == .anthropic)
     #expect(Maker(key: "sk-proj-0000000000000000") == .openAI)
     for wrong in ["", "hello", "sk-ant-admin01-0000000000000000", "sk-admin-0000000000000000", fakeKey + "\r\nx: y", fakeKey + " "] { #expect(Maker(key: wrong) == nil) }
@@ -831,6 +887,8 @@ private func shop(_ statuses: [String: Int]) -> Tidy {
 @Test func usesTheNewestModelThatWorks() async {
     let lunas = #"{"data":[{"id":"gpt-6-luna","created":1789406102},{"id":"gpt-6-luna-healthcare","created":1795119471},{"id":"gpt-5.6-luna","created":1782228658}]}"#
     #expect(Maker.openAI.models(in: Data(lunas.utf8)) == ["gpt-6-luna", "gpt-5.6-luna"])
+    let gems = #"{"models":[{"name":"models/gemini-helium"},{"name":"models/gemini-4-helium"},{"name":"models/gemini-5-helium-live"},{"name":"models/gemini-10-helium"},{"name":"models/gemini-9-neon"}]}"#
+    #expect(Maker.google.models(in: Data(gems.utf8)) == ["gemini-10-helium", "gemini-4-helium", "gemini-helium"])
     #expect(await shop(["claude-haiku-7": 200]).newest(for: .anthropic, key: fakeKey, using: "claude-haiku-6-5") == .model("claude-haiku-7"))
     #expect(await shop(["claude-haiku-7": 400]).newest(for: .anthropic, key: fakeKey, using: "claude-haiku-6-5") == .model("claude-haiku-6-5"))
     #expect(await shop([:]).newest(for: .anthropic, key: fakeKey, using: "claude-haiku-7") == .model("claude-haiku-7"))
