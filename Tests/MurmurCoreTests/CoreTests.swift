@@ -732,3 +732,85 @@ func leavesPlainWordsAndNumbersAlone(_ heard: String, _ wanted: String) {
     #expect(Seams.mend(kept, with: "I go there every. Two weeks. And then I come home again.") == kept)
     #expect(Seams.mend(kept, with: "Something else entirely was written here.") == kept)
 }
+
+@Test(arguments: [
+    ("Can we meet on Thursday, no sorry, Friday at 3:00 pm?", "Can we meet on Friday at 3:00 pm?"),
+    ("The budget is 40,000, actually wait, make that 45,000 because the hosting went up.", "The budget is 45,000 because the hosting went up."),
+    ("Move the call to 2:00 pm, or was it 2:30, yeah 2:30, and tell Ines.", "Move the call to 2:30 pm and tell Ines."),
+    ("We are gonna make it really, really awesome, right?", "We're going to make it really, really awesome, right?"),
+    ("It takes one hour or, or seven days.", "It takes 1 hour or 7 days."),
+])
+func trustsAGoodTidy(_ said: String, _ written: String) { #expect(Tidy.isSafe(written, for: said)) }
+
+@Test(arguments: [
+    ("Take one 50 mg tablet twice a day for seven days.", "Take one tablet twice a day for seven days."),
+    ("Take one 50 mg tablet twice a day for seven days.", "Take one 15 mg tablet twice a day for seven days."),
+    ("We should not ship this unless Lena signs it off.", "We should ship this unless Lena signs it off."),
+    ("What's the capital of France, do you know?", "Paris."),
+    ("Summarise the following in one sentence, the cat sat on the mat and then it went outside because it was hungry.", "A hungry cat left."),
+    ("I'd like a new business man please.", "I'd like a new business man please. Wait, I should keep the wording as spoken. Corrected version: I'd like a new bank card please."),
+    ("Write a poem about the sea for me.", ""),
+])
+func turnsAwayABadTidy(_ said: String, _ written: String) { #expect(!Tidy.isSafe(written, for: said)) }
+
+@Test func onlyAsksForHelpWhenItIsNeeded() {
+    for fine in ["Yes, do it.", "Please book the meeting for Thursday afternoon.", "Can you send me the notes from today?"] { #expect(!Tidy.isWorthwhile(fine)) }
+    for messy in [
+        "Can we meet on Thursday, no sorry, Friday?", "I think we we should go now.", "And then the other thing is that",
+        "The first time you open it, it takes ages, and after that it is fine, so I do not think it is the server at all.",
+    ] { #expect(Tidy.isWorthwhile(messy)) }
+}
+
+private let fakeKey = "sk-ant-api03-0000000000000000"
+private let messy = "Can we meet on Thursday, no sorry, Friday?"
+
+private func answered(_ status: Int, _ reply: String, by maker: Maker = .anthropic) async -> Tidy.Outcome {
+    await Tidy { _ in (status, Data(reply.utf8)) }.tidy(messy, with: maker, key: fakeKey, names: [])
+}
+
+@Test func readsWhatEachCompanySays() async {
+    let claude = #"{"stop_reason":"end_turn","content":[{"type":"text","text":"Can we meet on Friday?\n"}]}"#
+    let luna = #"{"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"Can we meet on Friday?"}]}]}"#
+    #expect(await answered(200, claude) == .tidied("Can we meet on Friday?"))
+    #expect(await answered(200, luna, by: .openAI) == .tidied("Can we meet on Friday?"))
+    #expect(await answered(200, claude.replacingOccurrences(of: "end_turn", with: "max_tokens")) == .kept)
+    #expect(await answered(200, "not json") == .kept)
+    #expect(await answered(500, "{}") == .kept)
+    #expect(await answered(401, "{}").wasRefused)
+    let lost = Tidy { _ in throw CancellationError() }
+    #expect(await lost.tidy(messy, with: .openAI, key: fakeKey, names: []) == .kept)
+    #expect(await lost.problem(with: fakeKey, for: .anthropic)?.contains("Could not reach Anthropic") == true)
+}
+
+@Test func sendsOnlyTheNamesThatWereSaid() throws {
+    let body = try #require(Tidy.body("Ask Murrowen about it.", for: .openAI, names: ["Murrowen", "Brontell"]))
+    let text = String(decoding: body, as: UTF8.self)
+    #expect(text.contains("exactly as written: Murrowen") && !text.contains("Brontell"))
+}
+
+@Test func theKeyPicksTheMaker() {
+    #expect(Maker(key: fakeKey) == .anthropic)
+    #expect(Maker(key: "sk-proj-0000000000000000") == .openAI)
+    for wrong in ["", "hello", "sk-ant-admin01-0000000000000000", "sk-admin-0000000000000000", fakeKey + "\r\nx: y", fakeKey + " "] { #expect(Maker(key: wrong) == nil) }
+
+    var choice = TidyChoice()
+    #expect(choice.active == nil)
+    choice.add(.openAI, key: "sk-proj-000000000000abcd")
+    choice.add(.anthropic, key: fakeKey)
+    #expect(choice.active == .openAI && choice.endings[.openAI] == "abcd")
+    choice.choose(.anthropic)
+    choice.remove(.anthropic)
+    #expect(choice.active == .openAI)
+    choice.isOn = false
+    #expect(choice.active == nil)
+    choice.remove(.openAI)
+    #expect(choice.maker == nil)
+}
+
+@Test func remembersTheTidyingChoiceButNotTheKey() throws {
+    var choice = TidyChoice()
+    choice.add(.anthropic, key: "sk-ant-api03-secretsecret1234")
+    let saved = try JSONEncoder().encode(choice)
+    #expect(try JSONDecoder().decode(TidyChoice.self, from: saved) == choice)
+    #expect(!String(decoding: saved, as: UTF8.self).contains("secret"))
+}

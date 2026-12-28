@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import MurmurCore
+import MurmurSpeech
 import Observation
 import ServiceManagement
 
@@ -43,6 +44,14 @@ final class Store {
             if !keepsDay { Task { try? await diary.deleteAll() } }
         }
     }
+    var tidying: TidyChoice {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(tidying), forKey: "tidying")
+            if tidying != oldValue { tidyProblem = nil }
+        }
+    }
+    var tidyProblem: String?
+    private let tidy = Tidy(send: Web.send)
     let diary = Diary(folder: Store.folder.appending(path: "last-day"))
     var opensAtLogin: Bool {
         didSet {
@@ -65,6 +74,7 @@ final class Store {
         microphone = defaults.string(forKey: "microphone") ?? ""
         tail = defaults.object(forKey: "tail") as? Double ?? 1
         keepsDay = defaults.object(forKey: "keepsDay") as? Bool ?? true
+        tidying = defaults.data(forKey: "tidying").flatMap { try? JSONDecoder().decode(TidyChoice.self, from: $0) } ?? TidyChoice()
         if !defaults.bool(forKey: "openedBefore") {
             try? SMAppService.mainApp.register()
             defaults.set(true, forKey: "openedBefore")
@@ -90,6 +100,35 @@ final class Store {
     func change(_ edit: (inout WordBook) -> Void) {
         edit(&book)
         save()
+    }
+
+    /// Says what is wrong, or nothing when the key works and is kept.
+    func addKey(_ key: String) async -> String? {
+        guard let maker = Maker(key: key) else { return "That does not look like an Anthropic or OpenAI key." }
+        if let problem = await tidy.problem(with: key, for: maker) { return problem }
+        guard KeyBox.save(key, for: maker) else { return "The key could not be saved in your Keychain." }
+        tidying.add(maker, key: key)
+        return nil
+    }
+
+    func removeKey(_ maker: Maker) {
+        KeyBox.remove(maker)
+        tidying.remove(maker)
+    }
+
+    func tidied(_ text: String) async -> Tidy.Outcome {
+        guard let maker = tidying.active, Tidy.isWorthwhile(text) else { return .kept }
+        guard let key = await KeyBox.read(maker) else {
+            tidyProblem = "The \(maker.name) key is missing from your Keychain. Please add it again."
+            return .refused(tidyProblem!)
+        }
+        let outcome = await tidy.tidy(text, with: maker, key: key, names: book.words)
+        switch outcome {
+        case .tidied: tidyProblem = nil
+        case .kept: break
+        case .refused(let why): tidyProblem = why
+        }
+        return outcome
     }
 
     private func save() {

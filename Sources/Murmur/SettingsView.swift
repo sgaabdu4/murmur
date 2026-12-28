@@ -37,6 +37,7 @@ struct SettingsView: View {
                     Text("Sound and text, only on this Mac. Used to fix mistakes. Turning this off deletes them.")
                 }
             }
+            TidySection(store: store)
             Section("Your words") {
                 HStack {
                     TextField("Add a word", text: $newWord, prompt: Text("Add a word or name")).labelsHidden().onSubmit(add)

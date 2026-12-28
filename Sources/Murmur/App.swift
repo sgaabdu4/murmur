@@ -215,29 +215,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pill.state = .working
         do {
             let heard = try await transcriber.transcribe(samples, words: store.book.words)
-            let text = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
+            let plain = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
+            let outcome = pastes && !FocusedField.isPassword ? await store.tidied(plain) : .kept
+            let text = outcome.text ?? plain
             last = (samples, heard, text)
-            let clip = keep(samples, heard: heard, wrote: text)
+            let clip = keep(samples, heard: heard, wrote: plain, tidied: outcome.text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
             guard pastes else {
                 Paster.leave(text)
                 return showBriefly(.notPasted, for: 60)
             }
-            await write(text, into: app, clip: clip)
+            await write(text, into: app, clip: clip, wasRefused: outcome.wasRefused)
         } catch {
-            _ = keep(samples, heard: "", wrote: "")
+            _ = keep(samples, heard: "", wrote: "", tidied: nil)
             showBriefly(.message("That didn't work. Please try again."), for: 4)
         }
     }
 
-    private func keep(_ samples: [Float], heard: String, wrote: String) -> Int? {
+    private func keep(_ samples: [Float], heard: String, wrote: String, tidied: String?) -> Int? {
         guard store.keepsDay, !FocusedField.isPassword else { return nil }
         let id = Diary.id(for: Date())
-        Task { [store] in try? await store.diary.save(samples, heard: heard, wrote: wrote, id: id) }
+        Task { [store] in try? await store.diary.save(samples, heard: heard, wrote: wrote, tidied: tidied, id: id) }
         return id
     }
 
-    private func write(_ text: String, into app: pid_t?, clip: Int?) async {
+    private func write(_ text: String, into app: pid_t?, clip: Int?, wasRefused: Bool) async {
         let before = FocusedField.focused()?.characterBeforeCursor
         let needsSpace = before.map { !$0.isWhitespace && !"([{\"'“‘/@#".contains($0) } ?? false
         if await Paster.paste(needsSpace ? " " + text : text, into: app) {
@@ -246,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 waitingToShow = nil
                 showBriefly(.learned(fix), for: 5)
             } else {
-                showBriefly(.done, for: 1)
+                wasRefused ? showBriefly(.message("Not tidied. See settings."), for: 3) : showBriefly(.done, for: 1)
             }
         } else {
             showBriefly(.notPasted, for: 5)

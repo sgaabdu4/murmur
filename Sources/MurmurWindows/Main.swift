@@ -23,6 +23,7 @@ enum Main {
             Task { await read(folder, to: value(after: "--write") ?? "heard.json"); exit(0) }
             dispatchMain()
         }
+        if has("--forget-keys") { return Maker.allCases.forEach { mw_secret_remove($0.name) } }
         guard mw_only_copy() else { return }
         Task { @Screen in App.shared.start() }
         Screen.run()

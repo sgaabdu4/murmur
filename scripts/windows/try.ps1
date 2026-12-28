@@ -209,6 +209,21 @@ Start-Sleep 3
 Picture "4-settings"
 Check "Opening it twice keeps one copy" (@(Get-Process Murmur).Count -eq 1)
 
+function Try-Key($text) {
+    $edit = Settings-Parts | Where-Object { $_.Current.IsPassword } | Select-Object -First 1
+    $edit.SetFocus(); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait($text + "{ENTER}")
+}
+function Says($words) { [bool](Settings-Parts | Where-Object { $_.Current.Name -match $words }) }
+Try-Key "hello"
+Check "It turns away something that is not a key" (Wait-For 5 { Says "does not look like" })
+Try-Key "sk-ant-api03-thisisnotarealkey000000"
+Check "Anthropic is reached and a wrong key is explained" (Wait-For 25 { Says "Anthropic did not accept" })
+Try-Key "sk-proj-thisisnotarealkey000000"
+Check "OpenAI is reached and a wrong key is explained" (Wait-For 25 { Says "OpenAI did not accept" })
+Check "A wrong key is not kept" (-not ((cmdkey /list) -match "Murmur/"))
+Picture "7-wrong-key"
+
 $murmur.Refresh(); $busy = $murmur.TotalProcessorTime.TotalMilliseconds
 Start-Sleep 20
 $murmur.Refresh()

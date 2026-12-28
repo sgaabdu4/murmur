@@ -10,7 +10,8 @@
 namespace {
 enum Control {
     addButton = IDOK, notice = 100, progress, again, keyLabel, keyBox, microphoneLabel, microphoneBox, tailLabel, tailBox,
-    startBox, updatesBox, keepsBox, keepsNote, wordsLabel, wordEdit, wordList, wordRemove, fixesLabel, fixList, fixRemove
+    startBox, updatesBox, keepsBox, keepsNote,
+    tidyLabel, tidyBox, modelLabel, modelBox, firstKey, firstRemove, secondKey, secondRemove, keyEdit, keyAdd, tidyProblem, tidyNote, wordsLabel, wordEdit, wordList, wordRemove, fixesLabel, fixList, fixRemove
 };
 struct Key { int code; const wchar_t *name; };
 const Key keys[] = {{VK_RCONTROL, L"Right Ctrl"}, {VK_RMENU, L"Right Alt"}, {VK_RSHIFT, L"Right Shift"}};
@@ -22,6 +23,9 @@ HFONT plain = nullptr, bold = nullptr, little = nullptr;
 void (*tell)(MwEdit, const char *, double) = nullptr;
 std::vector<std::pair<std::wstring, std::wstring>> found;
 std::vector<std::wstring> words, fixes;
+const wchar_t *const makers[] = {L"Anthropic", L"OpenAI"}, *const models[] = {L"Claude Haiku 5.5", L"GPT-6 Luna"};
+std::vector<int> haveKeys;
+bool hasTidyProblem = false;
 bool hasUpdates = false, hasNotice = false, isDownloading = false;
 
 HWND at(int id) { return GetDlgItem(window, id); }
@@ -47,8 +51,8 @@ void makeFonts(UINT dpi) {
     little = font(12, FW_NORMAL);
     for (int id = notice; id <= fixRemove; id++) SendMessageW(at(id), WM_SETFONT, (WPARAM)plain, TRUE);
     SendMessageW(at(addButton), WM_SETFONT, (WPARAM)plain, TRUE);
-    for (int id : {wordsLabel, fixesLabel}) SendMessageW(at(id), WM_SETFONT, (WPARAM)bold, TRUE);
-    SendMessageW(at(keepsNote), WM_SETFONT, (WPARAM)little, TRUE);
+    for (int id : {tidyLabel, wordsLabel, fixesLabel}) SendMessageW(at(id), WM_SETFONT, (WPARAM)bold, TRUE);
+    for (int id : {keepsNote, tidyNote}) SendMessageW(at(id), WM_SETFONT, (WPARAM)little, TRUE);
 }
 
 void layout(bool resize) {
@@ -78,22 +82,46 @@ void layout(bool resize) {
     }
     place(keepsNote, left + 18, y - 4, wide - 18, 34);
     y += 44;
-    place(wordsLabel, left, y, wide, 22);
+    bool canTidy = !haveKeys.empty();
+    place(tidyLabel, left, y, wide, 22);
     y += 26;
-    place(wordEdit, left, y, wide - 100, 26);
-    place(addButton, right - 90, y - 1, 90, 28);
-    y += 36;
-    place(wordList, left, y, wide - 100, 130);
-    place(wordRemove, right - 90, y, 90, 28);
-    y += 142;
+    place(tidyBox, left, y, wide, 22, canTidy);
+    if (canTidy) y += 30;
+    place(modelLabel, left, y + 4, 200, 22, canTidy);
+    place(modelBox, left + 200, y, wide - 200, 300, canTidy);
+    if (canTidy) y += 36;
+    for (int i = 0; i < 2; i++) {
+        bool visible = std::find(haveKeys.begin(), haveKeys.end(), i) != haveKeys.end();
+        place(i ? secondKey : firstKey, left, y + 4, wide - 100, 22, visible);
+        place(i ? secondRemove : firstRemove, right - 90, y, 90, 28, visible);
+        if (visible) y += 36;
+    }
+    place(keyEdit, left, y, wide - 100, 26);
+    place(keyAdd, right - 90, y - 1, 90, 28);
+    y += 34;
+    place(tidyProblem, left, y, wide, 40, hasTidyProblem);
+    if (hasTidyProblem) y += 44;
+    place(tidyNote, left, y, wide, 34);
+    y += 44;
+    const int side = right + 30, edge = side + wide;
+    int down = 18;
+    place(wordsLabel, side, down, wide, 22);
+    down += 26;
+    place(wordEdit, side, down, wide - 100, 26);
+    place(addButton, edge - 90, down - 1, 90, 28);
+    down += 36;
+    place(wordList, side, down, wide - 100, 180);
+    place(wordRemove, edge - 90, down, 90, 28);
+    down += 192;
     bool learned = !fixes.empty();
-    place(fixesLabel, left, y, wide, 22, learned);
-    place(fixList, left, y + 26, wide - 100, 100, learned);
-    place(fixRemove, right - 90, y + 26, 90, 28, learned);
-    if (learned) y += 138;
+    place(fixesLabel, side, down, wide, 22, learned);
+    place(fixList, side, down + 26, wide - 100, 130, learned);
+    place(fixRemove, edge - 90, down + 26, 90, 28, learned);
+    if (learned) down += 168;
+    y = std::max(y, down);
     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
     if (!resize) return;
-    RECT box{0, 0, px(right + left), px(y + 8)};
+    RECT box{0, 0, px(edge + left), px(y + 8)};
     AdjustWindowRectExForDpi(&box, (DWORD)GetWindowLongPtrW(window, GWL_STYLE), FALSE, 0, dpi);
     SetWindowPos(window, nullptr, 0, 0, box.right - box.left, box.bottom - box.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -110,6 +138,32 @@ void fillList(int id, std::vector<std::wstring> &now, const std::vector<std::wst
     }
     SendMessageW(at(id), WM_SETREDRAW, TRUE, 0);
     InvalidateRect(at(id), nullptr, TRUE);
+}
+
+void fillTidy(const MwSettings &s) {
+    static std::string before;
+    std::string now = std::string(s.endings[0]) + "|" + s.endings[1] + "|" + s.tidy_problem + "|" + std::to_string(s.maker) + (s.tidies ? "y" : "n") + (s.checks_key ? "y" : "n");
+    if (now == before) return;
+    before = now;
+    SendMessageW(at(tidyBox), BM_SETCHECK, s.tidies, 0);
+    haveKeys.clear();
+    SendMessageW(at(modelBox), CB_RESETCONTENT, 0, 0);
+    for (int i = 0; i < 2; i++) {
+        if (!*s.endings[i]) continue;
+        haveKeys.push_back(i);
+        SendMessageW(at(modelBox), CB_ADDSTRING, 0, (LPARAM)models[i]);
+        if (s.maker == i) SendMessageW(at(modelBox), CB_SETCURSEL, haveKeys.size() - 1, 0);
+        SetWindowTextW(at(i ? secondKey : firstKey), (std::wstring(makers[i]) + L" key, ends in " + wide(s.endings[i])).c_str());
+    }
+    EnableWindow(at(modelBox), haveKeys.size() > 1);
+    std::wstring wrong = wide(s.tidy_problem);
+    hasTidyProblem = !wrong.empty();
+    SetWindowTextW(at(tidyProblem), wrong.c_str());
+    EnableWindow(at(keyAdd), !s.checks_key);
+    SetWindowTextW(at(keyAdd), s.checks_key ? L"Checking" : L"Add");
+    std::wstring note = s.maker < 0 ? L"Optional. Without a key, everything you say stays on this PC."
+        : std::wstring(L"Text that needs tidying is sent to ") + makers[s.maker] + L". Your voice stays on this PC. Keys are kept in Windows Credential Manager.";
+    SetWindowTextW(at(tidyNote), note.c_str());
 }
 
 void fill(const MwSettings &s) {
@@ -136,8 +190,9 @@ void fill(const MwSettings &s) {
     SendMessageW(at(keepsBox), BM_SETCHECK, s.keeps_day, 0);
     fillList(wordList, words, lines(s.words), false);
     fillList(fixList, fixes, lines(s.fixes), true);
+    fillTidy(s);
     static int before = -1;
-    int now = hasNotice | isDownloading << 1 | hasUpdates << 2 | !fixes.empty() << 3;
+    int now = hasNotice | isDownloading << 1 | hasUpdates << 2 | !fixes.empty() << 3 | hasTidyProblem << 4 | (*s.endings[0] != 0) << 5 | (*s.endings[1] != 0) << 6;
     if (now != before) layout(true);
     before = now;
 }
@@ -155,7 +210,22 @@ void command(int id, int what) {
     auto selected = [&](int box, UINT ask) { return (int)SendMessageW(at(box), ask, 0, 0); };
     int i;
     switch (id) {
+    case tidyBox: tell(MW_SET_TIDIES, "", isChecked(tidyBox)); break;
+    case modelBox:
+        if (what == CBN_SELCHANGE && (i = selected(modelBox, CB_GETCURSEL)) >= 0) tell(MW_SET_MAKER, "", haveKeys[i]);
+        break;
+    case firstRemove: tell(MW_REMOVE_KEY, "", 0); break;
+    case secondRemove: tell(MW_REMOVE_KEY, "", 1); break;
+    case keyAdd: {
+        wchar_t text[600];
+        GetWindowTextW(at(keyEdit), text, 600);
+        SetWindowTextW(at(keyEdit), L"");
+        if (*text) tell(MW_ADD_KEY, narrow(text).c_str(), 0);
+        SecureZeroMemory(text, sizeof(text));
+        break;
+    }
     case addButton: {
+        if (GetFocus() == at(keyEdit)) return command(keyAdd, 0);
         wchar_t text[200];
         GetWindowTextW(at(wordEdit), text, 200);
         SetWindowTextW(at(wordEdit), L"");
@@ -196,7 +266,8 @@ LRESULT CALLBACK handle(HWND w, UINT message, WPARAM a, LPARAM b) {
     case WM_CTLCOLORSTATIC:
         SetBkColor((HDC)a, GetSysColor(COLOR_WINDOW));
         if ((HWND)b == at(notice) && !isDownloading) SetTextColor((HDC)a, RGB(196, 43, 28));
-        if ((HWND)b == at(keepsNote)) SetTextColor((HDC)a, RGB(96, 96, 96));
+        if ((HWND)b == at(tidyProblem)) SetTextColor((HDC)a, RGB(196, 43, 28));
+        if ((HWND)b == at(keepsNote) || (HWND)b == at(tidyNote)) SetTextColor((HDC)a, RGB(96, 96, 96));
         return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
     case WM_DPICHANGED: {
         auto box = reinterpret_cast<RECT *>(b);
@@ -239,6 +310,20 @@ void create() {
     make(updatesBox, L"BUTTON", L"Check for updates by itself", check);
     make(keepsBox, L"BUTTON", L"Keep my dictations for 24 hours", check);
     make(keepsNote, L"STATIC", L"Sound and text, only on this PC. Used to fix mistakes. Turning this off deletes them.", 0);
+    make(tidyLabel, L"STATIC", L"Tidy with AI", 0);
+    make(tidyBox, L"BUTTON", L"Tidy what I say, when it needs it", check);
+    make(modelLabel, L"STATIC", L"Model", 0);
+    make(modelBox, L"COMBOBOX", L"", drop);
+    make(firstKey, L"STATIC", L"", 0);
+    make(firstRemove, L"BUTTON", L"Remove", tab);
+    make(secondKey, L"STATIC", L"", 0);
+    make(secondRemove, L"BUTTON", L"Remove", tab);
+    make(keyEdit, L"EDIT", L"", tab | ES_AUTOHSCROLL | ES_PASSWORD, WS_EX_CLIENTEDGE);
+    SendMessageW(at(keyEdit), EM_SETLIMITTEXT, 500, 0);
+    SendMessageW(at(keyEdit), EM_SETCUEBANNER, TRUE, (LPARAM)L"Paste an Anthropic or OpenAI key");
+    make(keyAdd, L"BUTTON", L"Add", tab);
+    make(tidyProblem, L"STATIC", L"", SS_NOPREFIX);
+    make(tidyNote, L"STATIC", L"", 0);
     make(wordsLabel, L"STATIC", L"Your words", 0);
     make(wordEdit, L"EDIT", L"", tab | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE);
     SendMessageW(at(wordEdit), EM_SETLIMITTEXT, 100, 0);

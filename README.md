@@ -50,11 +50,22 @@ There is nothing to train and no list to fill in. If it learned something you di
 - **Knows Claude from cloud.** It uses the words around it to pick the right one.
 - **Uses British spelling.** Colour, organise, centre.
 - **Writes Muslim sayings in Arabic.** "Alhamdulillah" becomes الحمد لله.
-- **Gives the same answer every time.** The same recording always gives the same text.
+- **Gives the same answer every time.** The same recording always gives the same text, unless you turn on tidying with AI.
+
+## Tidy with AI, if you want it
+
+Murmur works fully without this. If you add your own Anthropic or OpenAI key in settings, a small AI model can also remove false starts, follow a change of mind ("Thursday, no sorry, Friday") and fix words that were misheard.
+
+- **Your key picks the model.** Anthropic uses Claude Haiku 5.5. OpenAI uses GPT-6 Luna. With both keys, you choose.
+- **Only when it helps.** Short dictations that already read well are not sent.
+- **Checked before it is typed.** If the answer is late, or it loses a number or a "not", or changes too much, Murmur types its own text instead. No check catches everything, so read back anything important.
+- **It costs little.** About 3 to 5 US cents for every 1,000 short dictations sent, paid to the company whose key you use. It adds a little under a second to a typical one.
 
 ## Private and light
 
-- Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates.
+- Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates, unless you turn on tidying with AI.
+- With tidying on, the text of a dictation that needs it goes to the company whose key you added, along with any of your listed words that are in it. Your voice and the rest of your word list are never sent, and nothing is sent when you are in a password box.
+- Your key is kept in the Mac's Keychain or in Windows Credential Manager. Settings only show its last four characters.
 - Recordings are kept for 24 hours so mistakes can be fixed, then deleted. If Murmur is closed at the time, they are deleted when it next opens. You can turn this off in settings.
 - Mistakes and test sentences you choose to save stay until you delete them. **Show saved recordings** in the menu opens their folder.
 - The microphone turns off after 30 minutes, or when the screen locks. What you said waits on the clipboard.
