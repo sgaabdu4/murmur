@@ -25,7 +25,7 @@ Windows 10 (version 1809) or later, on a 64-bit PC
 2. Say what you want to write, out loud or in a whisper.
 3. Tap it again. The text appears where your cursor is.
 
-Murmur keeps listening for a moment after you stop, so your last word isn't cut off.
+Murmur keeps listening for a moment after you stop, so your last word isn't cut off. If you had already finished speaking, it stops almost at once.
 
 | Listening | Writing | Learning |
 |:---:|:---:|:---:|
@@ -54,7 +54,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 
 ## Private and light
 
-- Speech is turned into text on your computer. The internet is only used to download the speech models and to look for updates.
+- Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates.
 - Recordings are kept for 24 hours so mistakes can be fixed, then deleted. If Murmur is closed at the time, they are deleted when it next opens. You can turn this off in settings.
 - Mistakes and test sentences you choose to save stay until you delete them. **Show saved recordings** in the menu opens their folder.
 - The microphone turns off after 30 minutes, or when the screen locks. What you said waits on the clipboard.
@@ -66,7 +66,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 ### Mac
 
 1. [Download Murmur](https://github.com/sgaabdu4/murmur/releases/latest/download/Murmur.dmg), open it and drag Murmur to Applications.
-2. Open Murmur. It downloads its speech models once, about 610 MB.
+2. Open Murmur. It downloads its speech model once, about 590 MB.
 3. Allow the microphone, and allow Accessibility, which lets Murmur see the key and type for you.
 
 Murmur lives in the menu bar.
@@ -90,15 +90,18 @@ On a Mac you need Xcode and an Apple Development certificate. On Windows you nee
 | `swift test` | Checks the text rules |
 | `scripts/replay.sh` | Runs your last 24 hours of dictations through the current code and shows what changed |
 | `scripts/eval.sh dev` | Scores the rules on saved speech model output and lists the misses |
+| `scripts/ordinary.sh` | Scores Murmur on real people's everyday speech, once you have downloaded it |
 | `scripts/windows/build.ps1` | Makes the Windows installer |
 | `scripts/release.sh 1.0.0` | Makes the signed DMG. Pushing a tag such as `v1.0.0` builds both apps on GitHub and publishes them |
 
 To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench hear build/eval-audio build/heard.json`. Cases marked `held` are for checking only. Do not tune rules on them.
 
+`eval/ordinary.py` explains which recordings the everyday speech test needs and how to prepare them. They are not part of Murmur.
+
 ## Thanks to
 
 - [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
-- [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model and the name checker (CC BY 4.0)
+- [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model (CC BY 4.0)
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
 - [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows
 - [Sparkle](https://sparkle-project.org) and [WinSparkle](https://winsparkle.org), which handle updates

@@ -64,8 +64,12 @@ nonisolated final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBuffer
         return (device.uniqueID, session)
     }
 
-    func soFar() async -> [Float] {
-        await withCheckedContinuation { done in queue.async { done.resume(returning: self.samples) } }
+    func count() async -> Int {
+        await withCheckedContinuation { done in queue.async { done.resume(returning: self.samples.count) } }
+    }
+
+    func recent() async -> [Float] {
+        await withCheckedContinuation { done in queue.async { done.resume(returning: Array(self.samples.suffix(TailWatcher.looksBack))) } }
     }
 
     func stop() async -> [Float] {

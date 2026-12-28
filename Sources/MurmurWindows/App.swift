@@ -168,9 +168,9 @@ final class App {
         guard await starting?.value == true else { return }
         pill.state = .finishing
         let tail = TailWatcher(least: store.choices.tail)
-        let stoppedAt = recorder.soFar().count
+        let stoppedAt = recorder.count
         let limit = Date().addingTimeInterval(tail.most + 1)
-        while pastes, !tail.isDone(samples: recorder.soFar(), stoppedAt: stoppedAt), Date() < limit {
+        while pastes, !tail.isDone(recent: recorder.recent, sinceStop: recorder.count - stoppedAt), Date() < limit {
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()

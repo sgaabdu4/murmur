@@ -17,12 +17,6 @@ enum Questions {
 
     static func mark(_ tokens: [Token]) -> [Token] {
         var tokens = tokens
-        // "Why is going on" has no subject, so it can only be a misheard "what".
-        for i in tokens.indices.dropLast(2) where tokens[i].key == "why" && tokens[i + 1].key == "is" {
-            let next = tokens[i + 2].key
-            guard next == "happening" || (next == "going" && i + 3 < tokens.count && tokens[i + 3].key == "on" && (i + 4 == tokens.count || tokens[i + 3].endsClause || ["here", "there", "with", "now"].contains(tokens[i + 4].key))) else { continue }
-            tokens[i].word = tokens[i].word == "Why" ? "What" : "what"
-        }
         var start = 0
         for i in tokens.indices {
             let isLast = i == tokens.count - 1

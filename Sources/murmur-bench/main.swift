@@ -44,12 +44,9 @@ let ears = Ears.chosen(ProcessInfo.processInfo.environment["EARS"])
 var tuning = Tuning.best(for: ears)
 let settings = ProcessInfo.processInfo.environment
 if let quiet = settings["QUIET"].flatMap(Double.init) { tuning.quietAround = quiet }
-if let pull = settings["PULL"].flatMap(Float.init) { tuning.pullTowardsNames = pull }
-if let alike = settings["ALIKE"].flatMap(Float.init) { tuning.leastAlike = alike }
-if settings["CLEAN"] != nil { tuning.leavesOutRepeats = true }
 let names = settings["WORDS"]?.components(separatedBy: ",") ?? ["Claude", "Codex", "Abid", "Abdul", "Gafoor"]
 guard args.count >= 3 else {
-    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench score CASES.tsv HEARD.json [show]")
+    print("murmur-bench hear AUDIO_FOLDER HEARD.json [gain] [silence seconds around it]\nmurmur-bench write HEARD.json WRITTEN.json\nmurmur-bench scan TEXT.txt WORD,WORD\nmurmur-bench replay DAY_FOLDER WORDS.json\nmurmur-bench score CASES.tsv HEARD.json [show]")
     exit(2)
 }
 
@@ -61,22 +58,18 @@ if args[0] == "hear" {
     print("before loading: \(memoryMB()) MB")
     print("loading took \(try await clock.measure { try await transcriber.load() }), now \(memoryMB()) MB")
     var heard: [String: String] = [:]
-    var soundsLike: [String: [WordBook.Fix]] = [:]
     var times: [Duration] = []
     let files = try FileManager.default.contentsOfDirectory(at: URL(filePath: args[1]), includingPropertiesForKeys: nil)
     for file in files.filter({ $0.pathExtension == "wav" }).sorted(by: { $0.path < $1.path }) {
         let audio = silence + (try Diary.read(file).map { $0 * gain }) + silence
         times.append(
             try await clock.measure {
-                let got = try await transcriber.transcribe(audio, words: names)
-                heard[file.lastPathComponent] = got.text
-                soundsLike[file.lastPathComponent] = got.soundsLike
+                heard[file.lastPathComponent] = try await transcriber.transcribe(audio, words: names)
             })
     }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try encoder.encode(heard).write(to: URL(filePath: args[2]))
-    try encoder.encode(soundsLike).write(to: URL(filePath: args[2] + ".names"))
     times.sort()
     print("second looks: \(await transcriber.secondLooks)")
     print("\(heard.count) clips, middle time \(times[times.count / 2]), slowest \(times.last!), now \(memoryMB()) MB")
@@ -92,9 +85,8 @@ if args[0] == "hear" {
     for id in await diary.ids() {
         guard let entry = await diary.entry(id) else { continue }
         let heard = try await transcriber.transcribe(Diary.read(await diary.sound(id)), words: book.words)
-        let writes = Cleaner.clean(heard.text, book: book, soundsLike: heard.soundsLike, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
+        let writes = Cleaner.clean(heard, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
         clips += 1
-        if !heard.soundsLike.isEmpty { print("\(id)  sounds like: " + heard.soundsLike.map { "\($0.heard) is \($0.meant)" }.joined(separator: ", ")) }
         same += writes == entry.wrote ? 1 : 0
         if writes != entry.wrote { print("\(id)\n  wrote then  \(entry.wrote)\n  writes now  \(writes)") }
         let now = " " + plainWords(writes).joined(separator: " ") + " "
@@ -106,6 +98,12 @@ if args[0] == "hear" {
         }
     }
     print("\(clips) clips, \(same) written the same as before, \(fixed) of \(fixes) of your fixes now right")
+} else if args[0] == "write" {
+    let heard = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(filePath: args[1])))
+    var book = WordBook(words: names)
+    book.ownNames = Set(NSFullUserName().split(separator: " ").map(String.init))
+    let written = heard.mapValues { Cleaner.clean($0, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } }) }
+    try JSONEncoder().encode(written).write(to: URL(filePath: args[2]))
 } else if args[0] == "scan" {
     let book = WordBook(words: args[2].components(separatedBy: ","))
     let lines = try String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n").map(String.init)
@@ -123,7 +121,6 @@ if args[0] == "hear" {
         return Case(kind: parts[0], split: parts[1], wanted: parts[3])
     }
     let heard = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(filePath: args[2])))
-    let soundsLike = (try? JSONDecoder().decode([String: [WordBook.Fix]].self, from: Data(contentsOf: URL(filePath: args[2] + ".names")))) ?? [:]
     let show = args.count > 3 ? args[3] : ""
     var book = WordBook(words: names)
     book.ownNames = ["Abid", "Abdul", "Gafoor"]
@@ -131,7 +128,7 @@ if args[0] == "hear" {
     var tallies: [String: Tally] = [:]
     for (name, raw) in heard.sorted(by: { $0.key < $1.key }) {
         let test = cases[Int(name.prefix(3))!]
-        let got = Cleaner.clean(raw, book: book, soundsLike: soundsLike[name] ?? [], isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
+        let got = Cleaner.clean(raw, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } })
         let wanted = plainWords(test.wanted)
         let wrong = wrongWords(wanted, plainWords(got))
         for key in ["\(test.split) \(test.kind)", "\(test.split) ALL"] {

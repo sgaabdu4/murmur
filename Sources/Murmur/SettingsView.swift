@@ -90,7 +90,7 @@ struct SettingsView: View {
                 switch store.speech {
                 case .downloading(let part):
                     ProgressView(value: part)
-                    Text("Downloading, \(Int(part * 610)) of 610 MB. Only once.")
+                    Text("Downloading, \(Int(part * 590)) of 590 MB. Only once.")
                 case .preparing:
                     ProgressView().progressViewStyle(.linear)
                     Text("Getting it ready for this Mac. The first time can take a few minutes.")
