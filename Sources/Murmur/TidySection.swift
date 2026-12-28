@@ -34,7 +34,7 @@ struct TidySection: View {
                 SecureField("Key", text: $newKey, prompt: Text(store.tidying.maker == nil ? "Paste an Anthropic, OpenAI or Gemini key" : "Paste another key"))
                     .labelsHidden().onSubmit(add)
                 if isChecking { ProgressView().controlSize(.small) }
-                Button("Add", action: add).disabled(isChecking)
+                Button("Add", action: add).disabled(isChecking || newKey.isEmpty)
             }
             if let problem = problem ?? store.tidyProblem { Text(problem).foregroundStyle(.red) }
         } header: {

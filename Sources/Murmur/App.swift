@@ -361,6 +361,7 @@ enum Main {
         let delegate = AppDelegate()
         NSApplication.shared.delegate = delegate
         NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.mainMenu = EditMenu.make()
         withExtendedLifetime(delegate) { NSApplication.shared.run() }
     }
 }
