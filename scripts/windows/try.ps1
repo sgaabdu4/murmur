@@ -94,9 +94,12 @@ $blocked.WaitForExit()
 New-Item -ItemType Directory -Force "$Out\clips" | Out-Null
 Say "Please book the meeting for Thursday afternoon." "$Out\clips\one.wav"
 Say "Um, I need twenty five copies of the report, and then we can go home." "$Out\clips\two.wav"
-$took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"" -Wait -PassThru }
+$took = Measure-Command { $reading = Start-Process $exe -ArgumentList "--read", "`"$Out\clips`"", "--write", "`"$Out\heard.json`"", "--small", "`"$Out\clips`"" -Wait -PassThru }
 Check "It reads sound files" ($reading.ExitCode -eq 0) ("{0:n0} seconds" -f $took.TotalSeconds)
 Get-Content "$Out\heard.json" -Encoding utf8
+$loud = Get-ChildItem "$Out\clips\*.wav" | Sort-Object Name
+$small = Get-ChildItem "$Out\clips\*.mp3" | Sort-Object Name
+Check "It makes recordings small enough to send" ($small.Count -eq $loud.Count -and ($small | Measure-Object Length -Sum).Sum -gt 1000) ("{0:n0} KB became {1:n0} KB" -f (($loud | Measure-Object Length -Sum).Sum / 1KB), (($small | Measure-Object Length -Sum).Sum / 1KB))
 
 New-Item -ItemType Directory -Force "$Out\names" | Out-Null
 Say "Please send the invoice to Mirrowen today." "$Out\names\name.wav"
@@ -232,6 +235,8 @@ Try-Key "sk-ant-api03-thisisnotarealkey000000"
 Check "Anthropic is reached and a wrong key is explained" (Wait-For 25 { Says "Anthropic did not accept" })
 Try-Key "sk-proj-thisisnotarealkey000000"
 Check "OpenAI is reached and a wrong key is explained" (Wait-For 25 { Says "OpenAI did not accept" })
+Try-Key "AIzaSythisisnotarealkey0000000000000000"
+Check "Google is reached and a wrong key is explained" (Wait-For 25 { Says "Google did not accept" })
 Check "A wrong key is not kept" (-not ((cmdkey /list) -match "Murmur/"))
 Picture "7-wrong-key"
 

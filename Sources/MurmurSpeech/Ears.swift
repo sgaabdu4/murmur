@@ -44,6 +44,8 @@ struct Listener: Sendable {
     var write: @Sendable ([Float]) async throws -> ASRResult
     var close: @Sendable () async -> Void
     var favour: @Sendable ([String]) -> Void = { _ in }
+    /// Nothing when the model cannot say how sure it is.
+    var whenUnsure: (@Sendable ((@Sendable () -> Void)?) -> Void)?
 
     static func open(_ ears: Ears, progress: (@Sendable (Double) -> Void)?) async throws -> Listener {
         switch ears {
@@ -118,7 +120,8 @@ struct Listener: Sendable {
                     text: text, confidence: 1, duration: Double(audio.count) / Double(Sound.rate), processingTime: seconds, tokenTimings: timings)
             },
             close: {},
-            favour: { decoder.favour($0) })
+            favour: { decoder.favour($0) },
+            whenUnsure: { decoder.whenUnsure($0) })
     }
 
     /// The model can get stuck repeating a word until it runs out of room, and now and then does in clean mode. Another way of writing the same sound gets it out.

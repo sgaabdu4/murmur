@@ -22,17 +22,21 @@ public struct Tidy: Sendable {
     /// Gives back the status and the reply, or throws when the company could not be reached in time.
     public typealias Send = @Sendable (Ask) async throws -> (status: Int, reply: Data)
 
-    private let send: Send
+    let send: Send
     public init(send: @escaping Send) { self.send = send }
 
     public func tidy(_ text: String, with maker: Maker, model: String, key: String, names: [String]) async -> Outcome {
         guard Self.isWorthwhile(text) else { return .kept }
         let body = Self.body(text, for: maker, model: model, names: names)
-        guard let body, let (status, reply) = try? await send(Ask(maker: maker, key: key, path: maker.path, body: body, seconds: Self.patience(for: text))) else { return .kept }
+        guard let body else { return .kept }
+        return Self.settle(await answer(to: Ask(maker: maker, key: key, path: maker.path(model), body: body, seconds: Self.patience(for: text)), by: maker), for: text)
+    }
+
+    func answer(to ask: Ask, by maker: Maker) async -> Outcome {
+        guard let (status, reply) = try? await send(ask) else { return .kept }
         if status == 404 { return .gone }
-        guard status == 200 else { return (400..<500).contains(status) ? .refused(maker.problem(status: status)) : .kept }
-        guard let written = maker.text(in: reply).map(Self.plainMarks), Self.isSafe(written, for: text) else { return .kept }
-        return .tidied(written)
+        guard status == 200 else { return (400..<500).contains(status) ? .refused(maker.problem(status: status, reply: reply)) : .kept }
+        return maker.text(in: reply).map { .tidied(Self.plainMarks($0)) } ?? .kept
     }
 
     public enum Newest: Equatable, Sendable { case model(String), problem(String) }
@@ -41,14 +45,14 @@ public struct Tidy: Sendable {
     public func newest(for maker: Maker, key: String, using current: String? = nil) async -> Newest {
         let unreachable = Newest.problem("Could not reach \(maker.name). Check your internet, then try again.")
         guard let (status, list) = try? await send(Ask(maker: maker, key: key, path: maker.listPath, body: nil, seconds: 15)) else { return unreachable }
-        guard status == 200 else { return .problem(maker.problem(status: status)) }
+        guard status == 200 else { return .problem(maker.problem(status: status, reply: list)) }
         for model in maker.models(in: list).prefix(3) {
             if model == current { return .model(model) }
             let said = "Can we meet on Thursday, no sorry, Friday?"
-            guard let (status, reply) = try? await send(Ask(maker: maker, key: key, path: maker.path, body: Self.body(said, for: maker, model: model, names: []), seconds: 15))
+            guard let (status, reply) = try? await send(Ask(maker: maker, key: key, path: maker.path(model), body: Self.body(said, for: maker, model: model, names: []), seconds: 15))
             else { return unreachable }
             if status == 200, let written = maker.text(in: reply), Self.isSafe(Self.plainMarks(written), for: said) { return .model(model) }
-            if ![200, 400, 404].contains(status) { return .problem(maker.problem(status: status)) }
+            if ![200, 400, 404].contains(status) { return .problem(maker.problem(status: status, reply: reply)) }
         }
         return .problem("\(maker.name) has no \(maker.model) that this key can use. Your account there may need credit.")
     }

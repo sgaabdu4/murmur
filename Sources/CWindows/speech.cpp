@@ -1,7 +1,11 @@
 #include "common.h"
 #include "transcribe.h"
+#include <algorithm>
 #include <sstream>
 #include <vector>
+
+// Added to the engine by lean.patch.
+extern "C" float murmur_least_sure(const transcribe_session *session);
 
 namespace {
 struct Engine {
@@ -21,6 +25,7 @@ struct Engine {
     FN(transcribe_n_words);
     FN(transcribe_word_init);
     FN(transcribe_get_word);
+    FN(murmur_least_sure);
 #undef FN
 
     bool load(const std::wstring &folder) {
@@ -43,6 +48,7 @@ struct Engine {
         FN(transcribe_n_words);
         FN(transcribe_word_init);
         FN(transcribe_get_word);
+        FN(murmur_least_sure);
 #undef FN
         if (all) transcribe_init_backends(narrow(folder).c_str());
         return all;
@@ -99,12 +105,14 @@ bool mw_speech_run(void *handle, const float *samples, int32_t count, const char
     // The model can get stuck repeating a word. Leaving out the list or changing its style often gets it out, and part of the words is better than none.
     struct Try { transcribe_transcript_style style; bool leans; };
     auto status = TRANSCRIBE_OK;
+    heard->least_sure = 1;
     for (auto now : {Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, true}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, false}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM, false}}) {
         if (listed.empty() && now.leans) continue;
         params.transcript_style = now.style;
         params.vocabulary = now.leans ? listed.data() : nullptr;
         params.n_vocabulary = now.leans ? static_cast<int32_t>(listed.size()) : 0;
         status = engine.transcribe_run(speech->session, samples, count, &params);
+        heard->least_sure = std::min(heard->least_sure, engine.murmur_least_sure(speech->session));
         if (!Speech::isStuck(status)) break;
     }
     if (status != TRANSCRIBE_OK && !Speech::isStuck(status)) {

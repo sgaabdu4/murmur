@@ -11,7 +11,7 @@ index c0e9d5b..3c92492 100644
  
  }  // namespace transcribe::cohere_v2
 diff --git a/src/arch/cohere_v2/cohere_v2.h b/src/arch/cohere_v2/cohere_v2.h
-index d171208..7af584b 100644
+index d171208..1caad89 100644
 --- a/src/arch/cohere_v2/cohere_v2.h
 +++ b/src/arch/cohere_v2/cohere_v2.h
 @@ -19,6 +19,7 @@
@@ -22,11 +22,12 @@ index d171208..7af584b 100644
  #include "ggml-backend.h"
  #include "ggml.h"
  #include "text.h"
-@@ -102,6 +103,7 @@ struct CohereV2Session final : public transcribe_session {
+@@ -102,6 +103,8 @@ struct CohereV2Session final : public transcribe_session {
      std::vector<float>                    mel_buf;
      // Decoder caches, reused across runs / chunks (index = batch stream).
      std::vector<std::unique_ptr<KvCache>> caches;
 +    Lean                                  lean;
++    float                                 least = 1.0f;  // see pick()
  
      CohereV2Session() = default;
      ~CohereV2Session() override;
@@ -106,7 +107,7 @@ index 0000000..767ae60
 +
 +}  // namespace transcribe::cohere_v2
 diff --git a/src/arch/cohere_v2/model.cpp b/src/arch/cohere_v2/model.cpp
-index c4386b3..069b35e 100644
+index c4386b3..cc10148 100644
 --- a/src/arch/cohere_v2/model.cpp
 +++ b/src/arch/cohere_v2/model.cpp
 @@ -26,6 +26,7 @@
@@ -172,31 +173,36 @@ index c4386b3..069b35e 100644
  transcribe_status make_run_config(CohereV2Session *             s,
                                    CohereV2Model *               m,
                                    const transcribe_run_params * params,
-@@ -826,8 +875,23 @@ struct DecodeRequest {
+@@ -826,8 +875,28 @@ struct DecodeRequest {
      ggml_type                    kv_type   = GGML_TYPE_F32;
      DumpLevel                    dump      = DumpLevel::None;  // single stream only
      bool                         long_form = false;
 +    const Lean *                 lean      = nullptr;
++    float *                      least     = nullptr;
  };
  
 +// The next token of row `row`, leaning towards the vocabulary when there is one.
-+int32_t pick(const DecodeGraph & dg, int row, int vocab, const Lean * lean, const std::vector<int32_t> & written) {
-+    int32_t id = 0;
-+    if (lean == nullptr) {
-+        ggml_backend_tensor_get(dg.argmax, &id, static_cast<size_t>(row) * sizeof(id), sizeof(id));
-+        return id;
-+    }
++// `least` keeps the lowest probability any first choice had, before leaning.
++int32_t pick(const DecodeGraph & dg, int row, int vocab, const Lean * lean, const std::vector<int32_t> & written, float * least) {
 +    std::vector<float> logits(static_cast<size_t>(vocab));
 +    const size_t       bytes = logits.size() * sizeof(float);
 +    ggml_backend_tensor_get(dg.logits, logits.data(), static_cast<size_t>(row) * bytes, bytes);
-+    lean->adjust(written, logits);
++    const float top = *std::max_element(logits.begin(), logits.end());
++    float       sum = 0.0f;
++    for (const float x : logits) {
++        sum += std::exp(x - top);
++    }
++    *least = std::min(*least, 1.0f / sum);
++    if (lean != nullptr) {
++        lean->adjust(written, logits);
++    }
 +    return static_cast<int32_t>(std::max_element(logits.begin(), logits.end()) - logits.begin());
 +}
 +
  KvCache * ensure_cache(CohereV2Session * s, CohereV2Model * m, size_t idx, int n_ctx, int T, ggml_type type) {
      if (s->caches.size() <= idx) {
          s->caches.resize(idx + 1);
-@@ -928,10 +992,8 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+@@ -928,10 +997,8 @@ transcribe_status decode_streams(CohereV2Session *                    s,
          if (single && req.long_form && req.dump != DumpLevel::None) {
              transcribe::debug::dump_tensor("dec.logits_raw", dg.logits, kTag);
          }
@@ -204,11 +210,11 @@ index c4386b3..069b35e 100644
 -        ggml_backend_tensor_get(dg.argmax, am.data(), 0, am.size() * sizeof(int32_t));
          for (int b = 0; b < B; ++b) {
 -            next[b]           = am[static_cast<size_t>(b) * P + (P - 1)];
-+            next[b]           = pick(dg, b * P + (P - 1), hp.vocab_size, req.lean, outs[b].generated);
++            next[b]           = pick(dg, b * P + (P - 1), hp.vocab_size, req.lean, outs[b].generated, req.least);
              streams[b].n_past = P;
          }
      }
-@@ -1046,18 +1108,17 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+@@ -1046,18 +1113,17 @@ transcribe_status decode_streams(CohereV2Session *                    s,
              transcribe::debug::dump_host_f32("dec.logits_raw.gen8", lg.data(), static_cast<long long>(lg.size()), shape,
                                               2, kTag);
          }
@@ -220,7 +226,7 @@ index c4386b3..069b35e 100644
              streams[b].n_past += 1;
              const int cur_len = streams[b].n_past + 1;  // sequence length incl. this token
 -            if (am[i] == eos) {
-+            const int32_t id = pick(dg, i, hp.vocab_size, req.lean, outs[b].generated);
++            const int32_t id = pick(dg, i, hp.vocab_size, req.lean, outs[b].generated, req.least);
 +            if (id == eos) {
                  outs[b].eos = true;
                  continue;
@@ -230,35 +236,47 @@ index c4386b3..069b35e 100644
              if (cur_len >= req.cap) {
                  outs[b].truncated = true;
                  continue;
-@@ -1299,6 +1360,7 @@ transcribe_status transcribe_one(CohereV2Session * s,
+@@ -1299,6 +1365,8 @@ transcribe_status transcribe_one(CohereV2Session * s,
          dr.kv_type   = rc.kv_type;
          dr.dump      = dump;
          dr.long_form = long_form;
 +        dr.lean      = s->lean.empty() ? nullptr : &s->lean;
++        dr.least     = &s->least;
          st           = decode_streams(s, m, { &enc }, dr, outs);
          if (!outs.empty()) {
              pr.text      = m->text.decode(outs[0].generated.data(), outs[0].generated.size());
-@@ -1367,6 +1429,7 @@ transcribe_status run(transcribe_session *          session,
+@@ -1367,6 +1435,8 @@ transcribe_status run(transcribe_session *          session,
      if (const auto st = make_run_config(s, m, params, rc); st != TRANSCRIBE_OK) {
          return st;
      }
 +    set_vocabulary(s->lean, m->text, params);
++    s->least = 1.0f;
      s->clear_result();
      return transcribe_one(s, m, pcm, static_cast<size_t>(n_samples), rc, /*allow_dumps=*/true);
  }
-@@ -1397,6 +1460,7 @@ transcribe_status run_batch(transcribe_session *          session,
+@@ -1397,6 +1467,8 @@ transcribe_status run_batch(transcribe_session *          session,
      if (const auto st = make_run_config(s, m, params, rc); st != TRANSCRIBE_OK) {
          return st;
      }
 +    set_vocabulary(s->lean, m->text, params);
++    s->least = 1.0f;
      const HParams & hp = m->hparams;
      ChunkerParams   cp;
      cp.sample_rate      = hp.fe_sample_rate;
-@@ -1473,6 +1537,7 @@ transcribe_status run_batch(transcribe_session *          session,
+@@ -1473,6 +1545,8 @@ transcribe_status run_batch(transcribe_session *          session,
          dr.prompt          = &rc.prompt;
          dr.cap             = rc.cap;
          dr.kv_type         = rc.kv_type;
 +        dr.lean            = s->lean.empty() ? nullptr : &s->lean;
++        dr.least           = &s->least;
          const auto    st   = decode_streams(s, m, ep, dr, outs);
          const int64_t dt   = ggml_time_us() - t_dec0;
          const int64_t dper = dt / static_cast<int64_t>(ok_idx.size());
+@@ -1579,3 +1653,7 @@ extern const Arch arch = {
+ };
+ 
+ }  // namespace transcribe::cohere_v2
++
++extern "C" TRANSCRIBE_API float murmur_least_sure(const transcribe_session * session) {
++    return static_cast<const transcribe::cohere_v2::CohereV2Session *>(session)->least;
++}

@@ -109,3 +109,34 @@ public struct TailWatcher: Sendable {
         return Sound.frames(Array(recent.suffix(Int(needed * Double(Sound.rate))))).filter { $0 > line }.count < 3
     }
 }
+
+/// How sure the speech model has to be of every piece it wrote for a recording to be left alone.
+public enum Sureness {
+    #if os(Windows)
+        // Its smaller copy of the model is a little more confident when it is wrong.
+        public static let enough: Float = 0.65
+    #else
+        public static let enough: Float = 0.6
+    #endif
+}
+
+extension Sound {
+    /// Shortens long pauses, so they take no time or money to send.
+    static func withoutPauses(_ samples: [Float], longest: Double = 0.8, keeps: Double = 0.2) -> [Float] {
+        let levels = frames(samples), most = Int(longest * Double(rate)) / frame, edge = Int(keeps * Double(rate)) / frame
+        guard let loud = levels.isEmpty ? nil : levels.sorted()[Int(Double(levels.count - 1) * 0.95)] else { return samples }
+        let line = loud / 15
+        var out: [Float] = []
+        out.reserveCapacity(samples.count)
+        var at = 0
+        while at < levels.count {
+            let isQuiet = levels[at] < line
+            var end = at
+            while end < levels.count, (levels[end] < line) == isQuiet { end += 1 }
+            let cuts = isQuiet && end - at > most ? [at..<at + edge, end - edge..<end] : [at..<end]
+            for cut in cuts { out += samples[cut.lowerBound * frame..<min(samples.count, cut.upperBound * frame)] }
+            at = end
+        }
+        return out
+    }
+}

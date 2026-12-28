@@ -174,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pill.state = .listening
         showPill()
         Task { try? await transcriber.load() }
+        Task { await store.getReady() }
         starting = Task {
             do {
                 try await recorder.start(microphone: store.microphone)
@@ -214,9 +215,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         recorder.prepare(microphone: store.microphone)
         pill.state = .working
         do {
-            let heard = try await transcriber.transcribe(samples, words: store.book.words)
+            let hearing = pastes && !FocusedField.isPassword ? store.hearing(samples) : nil
+            defer { hearing?.cancel() }
+            let heard = try await transcriber.transcribe(samples, words: store.book.words, whenUnsure: hearing?.start)
             let plain = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
-            let outcome = pastes && !FocusedField.isPassword ? await store.tidied(plain) : .kept
+            let outcome = pastes && !FocusedField.isPassword ? await store.tidied(plain, hearing: hearing) : .kept
             let text = outcome.text ?? plain
             last = (samples, heard, text)
             let clip = keep(samples, heard: heard, wrote: plain, tidied: outcome.text)

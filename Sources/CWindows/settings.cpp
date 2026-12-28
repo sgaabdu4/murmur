@@ -11,7 +11,7 @@ namespace {
 enum Control {
     addButton = IDOK, notice = 100, progress, again, keyLabel, keyBox, microphoneLabel, microphoneBox, tailLabel, tailBox,
     startBox, updatesBox, keepsBox, keepsNote,
-    tidyLabel, tidyBox, modelLabel, modelBox, firstKey, firstRemove, secondKey, secondRemove, keyEdit, keyAdd, tidyProblem, tidyNote, wordsLabel, wordEdit, wordList, wordRemove, fixesLabel, fixList, fixRemove
+    tidyLabel, tidyBox, modelLabel, modelBox, firstKey, firstRemove, secondKey, secondRemove, thirdKey, thirdRemove, keyEdit, keyAdd, tidyProblem, tidyNote, wordsLabel, wordEdit, wordList, wordRemove, fixesLabel, fixList, fixRemove
 };
 struct Key { int code; const wchar_t *name; };
 const Key keys[] = {{VK_RCONTROL, L"Right Ctrl"}, {VK_RMENU, L"Right Alt"}, {VK_RSHIFT, L"Right Shift"}};
@@ -23,9 +23,10 @@ HFONT plain = nullptr, bold = nullptr, little = nullptr;
 void (*tell)(MwEdit, const char *, double) = nullptr;
 std::vector<std::pair<std::wstring, std::wstring>> found;
 std::vector<std::wstring> words, fixes;
-const wchar_t *const makers[] = {L"Anthropic", L"OpenAI"}, *const models[] = {L"Claude Haiku", L"GPT Luna"};
+const wchar_t *const makers[] = {L"Anthropic", L"OpenAI", L"Google"}, *const models[] = {L"Claude Haiku", L"GPT Luna", L"Gemini Helium"};
+const int makerCount = 3, google = 2;
 std::vector<int> haveKeys;
-bool hasTidyProblem = false;
+bool hasTidyProblem = false, listens = false;
 bool hasUpdates = false, hasNotice = false, isDownloading = false;
 
 HWND at(int id) { return GetDlgItem(window, id); }
@@ -90,10 +91,10 @@ void layout(bool resize) {
     place(modelLabel, left, y + 4, 200, 22, canTidy);
     place(modelBox, left + 200, y, wide - 200, 300, canTidy);
     if (canTidy) y += 36;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < makerCount; i++) {
         bool visible = std::find(haveKeys.begin(), haveKeys.end(), i) != haveKeys.end();
-        place(i ? secondKey : firstKey, left, y + 4, wide - 100, 22, visible);
-        place(i ? secondRemove : firstRemove, right - 90, y, 90, 28, visible);
+        place(firstKey + 2 * i, left, y + 4, wide - 100, 22, visible);
+        place(firstRemove + 2 * i, right - 90, y, 90, 28, visible);
         if (visible) y += 36;
     }
     place(keyEdit, left, y, wide - 100, 26);
@@ -101,8 +102,8 @@ void layout(bool resize) {
     y += 34;
     place(tidyProblem, left, y, wide, 40, hasTidyProblem);
     if (hasTidyProblem) y += 44;
-    place(tidyNote, left, y, wide, 34);
-    y += 44;
+    place(tidyNote, left, y, wide, listens ? 88 : 34);
+    y += listens ? 98 : 44;
     const int side = right + 30, edge = side + wide;
     int down = 18;
     place(wordsLabel, side, down, wide, 22);
@@ -142,18 +143,18 @@ void fillList(int id, std::vector<std::wstring> &now, const std::vector<std::wst
 
 void fillTidy(const MwSettings &s) {
     static std::string before;
-    std::string now = std::string(s.endings[0]) + "|" + s.endings[1] + "|" + s.tidy_problem + "|" + std::to_string(s.maker) + (s.tidies ? "y" : "n") + (s.checks_key ? "y" : "n");
+    std::string now = std::string(s.endings[0]) + "|" + s.endings[1] + "|" + s.endings[2] + "|" + s.tidy_problem + "|" + std::to_string(s.maker) + (s.tidies ? "y" : "n") + (s.checks_key ? "y" : "n");
     if (now == before) return;
     before = now;
     SendMessageW(at(tidyBox), BM_SETCHECK, s.tidies, 0);
     haveKeys.clear();
     SendMessageW(at(modelBox), CB_RESETCONTENT, 0, 0);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < makerCount; i++) {
         if (!*s.endings[i]) continue;
         haveKeys.push_back(i);
         SendMessageW(at(modelBox), CB_ADDSTRING, 0, (LPARAM)models[i]);
         if (s.maker == i) SendMessageW(at(modelBox), CB_SETCURSEL, haveKeys.size() - 1, 0);
-        SetWindowTextW(at(i ? secondKey : firstKey), (std::wstring(makers[i]) + L" key, ends in " + wide(s.endings[i])).c_str());
+        SetWindowTextW(at(firstKey + 2 * i), (std::wstring(makers[i]) + L" key, ends in " + wide(s.endings[i])).c_str());
     }
     EnableWindow(at(modelBox), haveKeys.size() > 1);
     std::wstring wrong = wide(s.tidy_problem);
@@ -162,7 +163,9 @@ void fillTidy(const MwSettings &s) {
     EnableWindow(at(keyAdd), !s.checks_key);
     SetWindowTextW(at(keyAdd), s.checks_key ? L"Checking" : L"Add");
     std::wstring note = s.maker < 0 ? L"Optional. Without a key, everything you say stays on this PC."
+        : s.maker == google ? L"When Murmur is not sure what it heard, that recording is sent to Google, with your list of words. The rest stay on this PC. Use a key with billing turned on, because Google may read and learn from what is sent with a free one. Keys are kept in Windows Credential Manager."
         : std::wstring(L"Text that needs tidying is sent to ") + makers[s.maker] + L", with your list of words. Your voice stays on this PC. Keys are kept in Windows Credential Manager.";
+    listens = s.maker == google;
     SetWindowTextW(at(tidyNote), note.c_str());
 }
 
@@ -192,7 +195,7 @@ void fill(const MwSettings &s) {
     fillList(fixList, fixes, lines(s.fixes), true);
     fillTidy(s);
     static int before = -1;
-    int now = hasNotice | isDownloading << 1 | hasUpdates << 2 | !fixes.empty() << 3 | hasTidyProblem << 4 | (*s.endings[0] != 0) << 5 | (*s.endings[1] != 0) << 6;
+    int now = hasNotice | isDownloading << 1 | hasUpdates << 2 | !fixes.empty() << 3 | hasTidyProblem << 4 | (*s.endings[0] != 0) << 5 | (*s.endings[1] != 0) << 6 | (*s.endings[google] != 0) << 7 | (s.maker == google) << 8;
     if (now != before) layout(true);
     before = now;
 }
@@ -216,6 +219,7 @@ void command(int id, int what) {
         break;
     case firstRemove: tell(MW_REMOVE_KEY, "", 0); break;
     case secondRemove: tell(MW_REMOVE_KEY, "", 1); break;
+    case thirdRemove: tell(MW_REMOVE_KEY, "", google); break;
     case keyAdd: {
         wchar_t text[600];
         GetWindowTextW(at(keyEdit), text, 600);
@@ -318,9 +322,11 @@ void create() {
     make(firstRemove, L"BUTTON", L"Remove", tab);
     make(secondKey, L"STATIC", L"", 0);
     make(secondRemove, L"BUTTON", L"Remove", tab);
+    make(thirdKey, L"STATIC", L"", 0);
+    make(thirdRemove, L"BUTTON", L"Remove", tab);
     make(keyEdit, L"EDIT", L"", tab | ES_AUTOHSCROLL | ES_PASSWORD, WS_EX_CLIENTEDGE);
     SendMessageW(at(keyEdit), EM_SETLIMITTEXT, 500, 0);
-    SendMessageW(at(keyEdit), EM_SETCUEBANNER, TRUE, (LPARAM)L"Paste an Anthropic or OpenAI key");
+    SendMessageW(at(keyEdit), EM_SETCUEBANNER, TRUE, (LPARAM)L"Paste an Anthropic, OpenAI or Gemini key");
     make(keyAdd, L"BUTTON", L"Add", tab);
     make(tidyProblem, L"STATIC", L"", SS_NOPREFIX);
     make(tidyNote, L"STATIC", L"", 0);
