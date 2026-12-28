@@ -96,9 +96,10 @@ function Heard($listed) {
     Start-Process $exe -ArgumentList (@("--read", "`"$Out\names`"", "--write", "`"$file`"") + $listed) -Wait
     @(([IO.File]::ReadAllText($file) | ConvertFrom-Json)."name.wav")[0]
 }
+# The Windows voice says this name with a clear "Mur".
 $plain = Heard @()
-$leant = Heard @("--words", "Mirrowen")
-Check "It leans towards a listed name" ($plain -cnotmatch "Mirrowen" -and $leant -cmatch "Mirrowen") "'$plain' became '$leant'"
+$leant = Heard @("--words", "Murrowen")
+Check "It leans towards a listed name" ($plain -cnotmatch "Murrowen" -and $leant -cmatch "Murrowen") "'$plain' became '$leant'"
 
 $front = Start-Process powershell -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\textbox.ps1`"", "-Folder", "`"$Out`"" -PassThru
 Check "The text box opened" (Wait-For 30 { Test-Path "$Out\box.txt" })
