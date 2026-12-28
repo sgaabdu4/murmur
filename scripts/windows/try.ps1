@@ -19,6 +19,20 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool CloseClipboard();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuString(IntPtr menu, uint line, System.Text.StringBuilder text, int most, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr window, IntPtr menu, uint line, out Box box);
+    public static IntPtr OpenMenu() {
+        for (var one = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "#32768", null); one != IntPtr.Zero; one = FindWindowEx(IntPtr.Zero, one, "#32768", null))
+            if (IsWindowVisible(one)) return SendMessage(one, 0x1E1, IntPtr.Zero, IntPtr.Zero);
+        return IntPtr.Zero;
+    }
+    public static string MenuLine(IntPtr menu, int line) { var text = new System.Text.StringBuilder(200); GetMenuString(menu, (uint)line, text, 200, 0x400); return text.ToString(); }
+    public static Box MenuPlace(IntPtr menu, int line) { Box box; GetMenuItemRect(IntPtr.Zero, menu, (uint)line, out box); return box; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Secret {
         public uint Flags, Type; public string Target, Comment; public long Written;
         public uint Size; public IntPtr Blob; public uint Persist, Count; public IntPtr Attributes; public string Alias, User;
@@ -274,21 +288,21 @@ Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
 function Switch-Tidying {
     [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", "Murmur"), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
-    $script:item = $null
+    $script:line = -1
     $script:label = "no menu"
     Wait-For 10 {
-        $menu = [Hands]::FindWindow("#32768", [NullString]::Value)
-        if ($menu -ne [IntPtr]::Zero) {
-            $lines = @($kinds::FromHandle($menu).FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition))
-            $script:label = ($lines | ForEach-Object { $_.Current.Name + " " + $_.Current.AcceleratorKey }) -join ", "
-            $script:item = $lines | Where-Object { $_.Current.Name -match "^Tidy with AI" } | Select-Object -First 1
+        $script:menu = [Hands]::OpenMenu()
+        if ($script:menu -ne [IntPtr]::Zero) {
+            $lines = @(for ($i = 0; $i -lt [Hands]::GetMenuItemCount($script:menu); $i++) { [Hands]::MenuLine($script:menu, $i) })
+            $script:label = $lines -join ", "
+            for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match "^Tidy with AI") { $script:line = $i } }
         }
-        [bool]$script:item
+        $script:line -ge 0
     } | Out-Null
     Picture "8-menu"
-    if (-not $script:item) { return }
-    $place = $script:item.Current.BoundingRectangle
-    Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
+    if ($script:line -lt 0) { return }
+    $place = [Hands]::MenuPlace($script:menu, $script:line)
+    Click (($place.Left + $place.Right) / 2) (($place.Top + $place.Bottom) / 2)
 }
 function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -match "`"isOn`"\s*:\s*$on" } catch { $false } }
 Switch-Tidying
