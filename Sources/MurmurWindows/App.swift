@@ -39,6 +39,7 @@ final class App {
             let kind = item.rawValue
             Task { @Screen in App.shared.chose(kind) }
         }
+        store.showTidyingInMenu()
         mw_when_locked { @Sendable in Task { @Screen in App.shared.stopByItself() } }
         store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
         learner.learned = { [weak self] fix in self?.showLearned(fix) }
@@ -84,6 +85,7 @@ final class App {
     private func chose(_ kind: MwMenu.RawValue) {
         switch MwMenu(rawValue: kind) {
         case MW_MENU_SETTINGS: store.openSettings()
+        case MW_MENU_TIDY: store.switchTidying()
         case MW_MENU_UPDATES: mw_updates_check()
         case MW_MENU_MISTAKE: saveMistake()
         case MW_MENU_RECORDINGS: mw_show_folder(Folder.data)

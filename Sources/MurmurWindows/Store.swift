@@ -13,7 +13,12 @@ final class Store {
     }
 
     private(set) var book: WordBook
-    var choices: Choices { didSet { save(choices, "settings.json") } }
+    var choices: Choices {
+        didSet {
+            save(choices, "settings.json")
+            showTidyingInMenu()
+        }
+    }
     var download: Double? { didSet { show() } }
     var problem: String? { didSet { show() } }
     var hasUpdates = false
@@ -87,6 +92,9 @@ final class Store {
         guard mw_secret_save(maker.name, key) else { return tidyProblem = "The key could not be saved in Windows Credential Manager." }
         changeTidying { $0.add(maker, key: key, model: model) }
     }
+
+    func showTidyingInMenu() { mw_tray_set_tidying(tidying.maker != nil, tidying.isOn) }
+    func switchTidying() { changeTidying { $0.isOn.toggle() } }
 
     private func changeTidying(_ edit: (inout TidyChoice) -> Void) {
         var new = tidying

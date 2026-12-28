@@ -267,6 +267,24 @@ Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /lis
 Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav`""
 Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
+function Switch-Tidying {
+    [Hands]::PostMessage([Hands]::FindWindow("MurmurMain", $null), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B) | Out-Null
+    $script:item = $null
+    Wait-For 10 {
+        $menu = $kinds::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition $kinds::ClassNameProperty, "#32768"))
+        if ($menu) { $script:item = $menu.FindFirst("Descendants", (New-Object System.Windows.Automation.PropertyCondition $kinds::NameProperty, "Tidy with AI")) }
+        [bool]$script:item
+    } | Out-Null
+    Picture "8-menu"
+    if (-not $script:item) { return }
+    $place = $script:item.Current.BoundingRectangle
+    Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
+}
+function Tidies($on) { try { [IO.File]::ReadAllText("$data\settings.json") -match "`"isOn`"\s*:\s*$on" } catch { $false } }
+Switch-Tidying
+Check "The icon menu turns tidying off" (Wait-For 10 { Tidies "false" })
+Switch-Tidying
+Check "The icon menu turns tidying on again" (Wait-For 10 { Tidies "true" })
 Press-Talk; Start-Sleep 6; Press-Talk
 Check "It sends what was said, and says when the key is refused" (Wait-For 40 { Says "Anthropic did not accept" })
 Picture "8-refused"

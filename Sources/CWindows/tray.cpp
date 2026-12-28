@@ -20,7 +20,7 @@ std::atomic<bool> waking{false};
 void (*wakeSwift)(void) = nullptr;
 void (*menuChosen)(MwMenu) = nullptr;
 void (*wentAway)(void) = nullptr;
-bool hasUpdates = false;
+bool hasUpdates = false, hasTidyKey = false, tidies = false;
 UINT taskbarMade = 0;
 HICON icon = nullptr;
 
@@ -55,6 +55,7 @@ void showTray(DWORD action) {
 void showMenu() {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_SETTINGS, L"Words and settings…");
+    if (hasTidyKey) AppendMenuW(menu, MF_STRING | (tidies ? MF_CHECKED : MF_UNCHECKED), 1 + MW_MENU_TIDY, L"Tidy with AI");
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_MISTAKE, L"Save last dictation as a mistake");
     AppendMenuW(menu, MF_STRING, 1 + MW_MENU_RECORDINGS, L"Show saved recordings");
     if (hasUpdates) AppendMenuW(menu, MF_STRING, 1 + MW_MENU_UPDATES, L"Check for updates…");
@@ -187,6 +188,11 @@ void mw_tray_create(bool has_updates, void (*chosen)(MwMenu item)) {
     hasUpdates = has_updates;
     menuChosen = chosen;
     showTray(NIM_ADD);
+}
+
+void mw_tray_set_tidying(bool has_key, bool on) {
+    hasTidyKey = has_key;
+    tidies = on;
 }
 
 bool mw_opens_at_start(void) {

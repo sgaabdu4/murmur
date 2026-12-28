@@ -4,7 +4,7 @@ import MurmurCore
 import MurmurSpeech
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let store = Store()
     private let pill = PillModel()
     private static let ears = Ears.chosen(UserDefaults.standard.string(forKey: "ears"))
@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private lazy var learner = Learner(store: store)
     private lazy var recorder = Recorder { [pill] level in Task { @MainActor in pill.heard(level) } }
     private var menuBarItem: NSStatusItem?
+    private let tidyItem = NSMenuItem(title: "Tidy with AI", action: #selector(switchTidying), keyEquivalent: "")
     private var settingsWindow: NSWindow?
     private var voiceTestWindow: NSWindow?
 
@@ -298,6 +299,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Murmur")
         let menu = NSMenu()
         menu.addItem(withTitle: "Words and settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(tidyItem)
+        tidyItem.target = self
+        menu.delegate = self
         menu.addItem(withTitle: "Save last dictation as a mistake", action: #selector(saveMistake), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Record test sentences…", action: #selector(openVoiceTest), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Show saved recordings", action: #selector(showRecordings), keyEquivalent: "").target = self
@@ -309,6 +313,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.menu = menu
         menuBarItem = item
     }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        tidyItem.isHidden = store.tidying.maker == nil
+        tidyItem.state = store.tidying.isOn ? .on : .off
+    }
+
+    @objc private func switchTidying() { store.tidying.isOn.toggle() }
 
     @objc private func saveMistake() {
         guard let last else { return showBriefly(.message("Nothing to save yet"), for: 2) }
