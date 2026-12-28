@@ -82,6 +82,23 @@ public struct WordBook: Codable, Equatable, Sendable {
         }
     }
 
+    /// Lists an unusual word that was typed over a different one. A name in capitals is listed at once, and anything else may be a slip of the finger.
+    public mutating func list(_ change: Change, typed: String, isEverydayWord: (String) -> Bool) -> Fix? {
+        let word = splitPossessive(change.meant).base, key = word.lowercased()
+        guard (4...20).contains(word.count), word.allSatisfy(\.isLetter), !isEverydayWord(word), !isEverydayWord(key),
+            !words.contains(where: { $0.lowercased() == key }), !typed.lowercased().contains(key)
+        else { return nil }
+        let times = (putRight?[key] ?? 0) + 1
+        guard times > 0 else { return nil }
+        putRight = (putRight ?? [:]).merging([key: times]) { $1 }
+        let isName = word != key && change.heard == change.heard.lowercased()
+        guard isName || times >= Self.timesPutRight else { return nil }
+        add(word)
+        return Fix(heard: key, meant: word)
+    }
+
+    public mutating func undo(_ fix: Fix) { fixes.contains(fix) ? remove(fix: fix) : remove(word: fix.meant) }
+
     public mutating func remove(fix: Fix) {
         fixes.removeAll { $0 == fix }
         evidence[fix.heard] = nil

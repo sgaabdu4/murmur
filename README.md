@@ -39,7 +39,7 @@ Dictation apps often get the same name wrong again and again. With Murmur, you f
 2. Correct it right where you typed it.
 3. The pill says **Learned Kathryn**. From then on, Murmur writes it your way.
 
-There is nothing to train and no list to fill in. If it learned something you didn't mean, press **Undo**. You can see everything it has learned in settings, remove any of it, or add words and names yourself. It is more careful with everyday words, so one odd edit doesn't change how a common word is written. It all stays on your computer.
+There is nothing to train and no list to fill in. If it learned something you didn't mean, press **Undo**. You can see everything it has learned in settings, remove any of it, or add words and names yourself. It is more careful with everyday words, so one odd edit doesn't change how a common word is written. If you type a name over a very different word, the name joins your list and the other word is left alone. It all stays on your computer.
 
 ## What else it does
 

@@ -555,6 +555,44 @@ func learnsAnEditThatIsSentStraightAway(_ afterSending: String?) {
     #expect(ends(typed, looks) == [Change(heard: "widlers", meant: "windows", previous: "For", next: "it")])
 }
 
+@Test(arguments: [0.06, 0.1, 0.2, 0.4])
+func learnsAnEditSentRightAfterTheLastKey(_ wait: Double) {
+    let start = "Please remove all the ", end = " from this page."
+    for offset in stride(from: 0.0, to: 0.25, by: 0.01) {
+        var edit = EditWatch(typed: start + "slot" + end), time = offset
+        while time < 9 {
+            let now = time < 2 ? start + "slot" + end : time < 2.3 ? start + "slo" + end : time < 2.3 + wait ? start + "slop" + end : ""
+            if case .finish = edit.saw(now, after: edit.untilNextLook) { break }
+            time += edit.untilNextLook
+        }
+        #expect(ChangeFinder.changes(typed: start + "slot" + end, now: edit.ending).map(\.meant) == ["slop"])
+    }
+}
+
+@Test func deletingSlowlyBeforeOtherTextTeachesNothing() {
+    let typed = "I think this is different.", other = " See you soon."
+    let looks = stride(from: typed.count, through: 0, by: -1).flatMap { count in [String](repeating: String(typed.prefix(count)) + other, count: 2) }
+    var edit = EditWatch(typed: typed)
+    for look in looks { if case .finish = edit.saw(look, after: 0.05) { break } }
+    #expect(ChangeFinder.changes(typed: typed, now: edit.ending).isEmpty)
+}
+
+@Test func listsAnUnusualWordTypedOverADifferentOne() throws {
+    func type(_ word: String, into book: inout WordBook) -> WordBook.Fix? {
+        let typed = "Can we not check why?", now = "Can we not check \(word)?"
+        #expect(ChangeFinder.changes(typed: typed, now: now).isEmpty)
+        return ChangeFinder.unlike(typed: typed, now: now).first.flatMap { book.list($0, typed: typed, isEverydayWord: { ["london", "table"].contains($0.lowercased()) }) }
+    }
+    var book = WordBook()
+    #expect(type("London", into: &book) == nil && type("table", into: &book) == nil && type("Vaem365", into: &book) == nil)
+    #expect(type("tabel", into: &book) == nil && book.words.isEmpty)
+    let fix = try #require(type("Vaem", into: &book))
+    #expect(book.words == ["Vaem"] && book.fixes.isEmpty)
+    book.undo(fix)
+    #expect(book.words.isEmpty && type("Vaem", into: &book) == nil)
+    #expect(type("tabel", into: &book) != nil)
+}
+
 @Test func deletingTheWholeTextTeachesNothing() {
     let typed = "I think this is different."
     let looks = stride(from: typed.count, through: 0, by: -1).map { String(typed.prefix($0)) } + [String](repeating: "", count: 6)

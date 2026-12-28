@@ -29,14 +29,19 @@ public enum ChangeFinder {
 
     private static func words(_ text: String) -> [Token] { Line.split(text).flatMap(\.tokens).filter { !$0.word.isEmpty } }
 
-    public static func changes(typed: String, now: String) -> [Change] {
+    public static func changes(typed: String, now: String) -> [Change] { replaced(typed, now).filter(\.alike).map(\.change) }
+
+    /// Words swapped for something that neither looks nor sounds like them.
+    public static func unlike(typed: String, now: String) -> [Change] { replaced(typed, now).filter { !$0.alike }.map(\.change) }
+
+    private static func replaced(_ typed: String, _ now: String) -> [(change: Change, alike: Bool)] {
         let old = words(typed), new = words(now)
         guard (1...300).contains(old.count), !new.isEmpty, new.count <= 6000 else { return [] }
         let pairs = align(old.map(\.word), new.map(\.word))
         guard pairs.count >= 2, Double(pairs.count) >= Double(old.count) * fewestKept else { return [] }
 
         let kept = Set(pairs.map { old[$0.0].key })
-        var found: [Change] = []
+        var found: [(change: Change, alike: Bool)] = []
         var last = (-1, pairs[0].1 - pairs[0].0 - 1)
         for pair in pairs + [(old.count, pairs.last!.1 + old.count - pairs.last!.0)] {
             let from = (last.0 + 1)..<pair.0
@@ -50,12 +55,12 @@ public enum ChangeFinder {
                 let similar = likeness(lettersOnly(heard), lettersOnly(meant)) >= closeEnough || soundsAlike(heard, meant)
                 // "From Kunafa to Kunafa" with only one changed says nothing about the word itself.
                 let staysElsewhere = from.count == 1 && kept.contains(old[from.lowerBound].key)
-                if similar, !staysElsewhere, !(onlyCase && (startsSentence || meant == meant.lowercased())) {
-                    found.append(
-                        Change(
-                            heard: heard, meant: meant,
-                            previous: from.lowerBound > 0 ? old[from.lowerBound - 1].word : nil,
-                            next: from.upperBound < old.count ? old[from.upperBound].word : nil))
+                if !staysElsewhere, !(onlyCase && (startsSentence || meant == meant.lowercased())) {
+                    let change = Change(
+                        heard: heard, meant: meant,
+                        previous: from.lowerBound > 0 ? old[from.lowerBound - 1].word : nil,
+                        next: from.upperBound < old.count ? old[from.upperBound].word : nil)
+                    found.append((change, similar))
                 }
             }
             last = pair

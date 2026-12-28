@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         addMenuBarItem()
         pill.openSettings = { [weak self] in self?.openSettings() }
         pill.undo = { [weak self] fix in
-            self?.store.change { $0.remove(fix: fix) }
+            self?.store.change { $0.undo(fix) }
             self?.hide()
         }
         store.tryAgain = { [weak self] in Task { await self?.loadSpeech() } }
