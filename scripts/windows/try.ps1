@@ -85,7 +85,14 @@ Click ($place.X + $place.Width / 2) ($place.Y + $place.Height / 2)
 $seen = @{}
 Wait-For 60 { (Notice) -match "of 421" } | Out-Null
 Picture "0-downloading"
-$arrived = Wait-For 180 { $now = Notice; if ($now -match "(\d+) of 421") { $seen[$Matches[1]] = 1 }; (Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now }
+# A slow connection is fine, but one that stops for a minute is not.
+$last = @{ change = Get-Date }
+Wait-For 600 {
+    $now = Notice
+    if ($now -match "(\d+) of 421" -and -not $seen[$Matches[1]]) { $seen[$Matches[1]] = 1; $last.change = Get-Date }
+    $script:arrived = [bool](Get-ChildItem "$data" -Recurse -Filter *.gguf) -and -not $now
+    $script:arrived -or ((Get-Date) - $last.change).TotalSeconds -gt 60
+} | Out-Null
 Check "Try again downloads the model" $arrived (Notice)
 Check "The amount goes up on screen" ($seen.Count -gt 1) ("{0} different amounts seen" -f $seen.Count)
 Stop-Process $blocked.Id
