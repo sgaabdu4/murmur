@@ -180,14 +180,12 @@ final class App {
         pill.state = .working
         let look = await Field.focused()
         do {
-            let hearing = pastes && !look.isPassword ? store.hearing(samples) : nil
-            defer { hearing?.cancel() }
-            let heard = try await transcriber.transcribe(samples, words: store.book.words, whenUnsure: hearing?.start)
-            let plain = Cleaner.clean(heard, book: store.book, isEverydayWord: Store.isEveryday)
-            let outcome = pastes && !look.isPassword ? await store.tidied(plain, hearing: hearing) : .kept
+            let heard = try await transcriber.transcribe(samples, words: store.book.words)
+            let plain = Cleaner.clean(heard.text, book: store.book, isEverydayWord: Store.isEveryday)
+            let outcome = pastes && !look.isPassword ? await store.tidied(plain, heard: heard, samples) : .kept
             let text = outcome.text ?? plain
-            last = (samples, heard, text)
-            let clip = look.isPassword ? nil : keep(samples, heard: heard, wrote: plain, tidied: outcome.text)
+            last = (samples, heard.text, text)
+            let clip = look.isPassword ? nil : keep(samples, heard: heard.text, wrote: plain, tidied: outcome.text)
             guard !text.isEmpty else { return showBriefly(.message("I didn't hear anything"), for: 2) }
             guard pastes else {
                 return showBriefly(mw_leave_on_clipboard(text) ? .notPasted : Self.notCopied, for: 60)

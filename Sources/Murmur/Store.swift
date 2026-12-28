@@ -122,21 +122,18 @@ final class Store {
         tidying.remove(maker)
     }
 
-    func tidied(_ text: String, hearing: Hearing?) async -> Tidy.Outcome {
+    func tidied(_ text: String, heard: Heard, _ samples: [Float]) async -> Tidy.Outcome {
         guard let maker = tidying.active, !text.isEmpty else { return .kept }
-        if maker.listens { return await hearing?.outcome().map { noted(Tidy.settle($0, for: text), by: maker) } ?? .kept }
-        guard Tidy.isWorthwhile(text) else { return .kept }
+        let heard = heard.unsettled(by: book)
+        guard maker.listens ? heard.doubts?.isEmpty != true : Tidy.isWorthwhile(text) else { return .kept }
         guard let key = await KeyBox.read(maker) else { return noted(.refused(Self.noKey(maker)), by: maker) }
-        return noted(await tidy.tidy(text, with: maker, model: tidying.models[maker] ?? "", key: key, names: book.words), by: maker)
-    }
-
-    /// Someone who chose Gemini has it listen as well, but only when the speech model is unsure.
-    func hearing(_ samples: [Float]) -> Hearing? {
-        guard let maker = tidying.active, maker.listens else { return nil }
-        return Hearing { [tidy, model = tidying.models[maker] ?? "", names = book.words] in
-            guard let key = await KeyBox.read(maker) else { return .refused(Self.noKey(maker)) }
-            return await tidy.hear(samples, with: maker, model: model, key: key, names: names, pack: Squeeze.pack)
-        }
+        let model = tidying.models[maker] ?? ""
+        guard maker.listens else { return noted(await tidy.tidy(text, with: maker, model: model, key: key, names: book.words), by: maker) }
+        let outcome = await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, pack: Squeeze.pack)
+        guard let better = outcome.text else { return noted(outcome, by: maker) }
+        let settled = Tidy.settle(.tidied(Cleaner.clean(better, book: book, isEverydayWord: Self.isEveryday)), for: text)
+        if let written = settled.text { change { $0.learnWords(from: text, putRight: written, isEverydayWord: Self.isEveryday) } }
+        return noted(settled, by: maker)
     }
 
     func getReady() async {

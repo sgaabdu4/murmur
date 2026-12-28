@@ -39,13 +39,12 @@ enum Main {
             for sound in try FileManager.default.contentsOfDirectory(at: URL(filePath: folder), includingPropertiesForKeys: nil) where sound.pathExtension == "wav" {
                 let samples = try Diary.read(sound)
                 let from = ContinuousClock.now
-                let hearing = Hearing { .kept }
-                let heard = try await transcriber.transcribe(samples, words: book.words, whenUnsure: hearing.start)
+                let heard = try await transcriber.transcribe(samples, words: book.words).unsettled(by: book)
                 let took = ContinuousClock.now - from
                 if let folder = value(after: "--small"), let small = Squeeze.pack(samples) {
                     try small.data.write(to: URL(filePath: folder + "\\" + sound.deletingPathExtension().lastPathComponent + ".mp3"))
                 }
-                all[sound.lastPathComponent] = [heard, Cleaner.clean(heard, book: book, isEverydayWord: { mw_is_everyday($0) }), "\(took)", await hearing.outcome() == nil ? "sure" : "unsure"]
+                all[sound.lastPathComponent] = [heard.text, Cleaner.clean(heard.text, book: book, isEverydayWord: { mw_is_everyday($0) }), "\(took)", heard.doubts?.isEmpty == true ? "sure" : "unsure"]
             }
             let writer = JSONEncoder()
             writer.outputFormatting = [.prettyPrinted, .sortedKeys]

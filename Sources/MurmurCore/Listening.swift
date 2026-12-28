@@ -11,6 +11,12 @@ public struct Listening: Sendable {
         public var sound: [Float]
         public var text: String
         public var secondLooks: Int
+        public var quiet: Double
+
+        /// Joins the answer with what the model was choosing between.
+        public func heard(_ steps: [Step], length: Double) -> Heard {
+            Heard(text: text, main: main.text, times: main.words.map { max(0, $0.lowerBound - quiet)...max(0, $0.upperBound - quiet) }, length: length, steps: steps)
+        }
     }
 
     public var quietAround: Double
@@ -51,7 +57,7 @@ public struct Listening: Sendable {
                 text = part.lowerBound == 0 ? extra + " " + text : text + " " + extra
             }
         }
-        return Answer(main: best.main, sound: best.sound, text: text, secondLooks: isShort ? 1 : 0)
+        return Answer(main: best.main, sound: best.sound, text: text, secondLooks: isShort ? 1 : 0, quiet: quiet)
     }
 
     private func listen<W: Written>(

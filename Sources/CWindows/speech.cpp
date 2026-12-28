@@ -5,7 +5,7 @@
 #include <vector>
 
 // Added to the engine by lean.patch.
-extern "C" float murmur_least_sure(const transcribe_session *session);
+extern "C" const char *murmur_picks(const transcribe_session *session);
 
 namespace {
 struct Engine {
@@ -25,7 +25,7 @@ struct Engine {
     FN(transcribe_n_words);
     FN(transcribe_word_init);
     FN(transcribe_get_word);
-    FN(murmur_least_sure);
+    FN(murmur_picks);
 #undef FN
 
     bool load(const std::wstring &folder) {
@@ -48,7 +48,7 @@ struct Engine {
         FN(transcribe_n_words);
         FN(transcribe_word_init);
         FN(transcribe_get_word);
-        FN(murmur_least_sure);
+        FN(murmur_picks);
 #undef FN
         if (all) transcribe_init_backends(narrow(folder).c_str());
         return all;
@@ -105,14 +105,14 @@ bool mw_speech_run(void *handle, const float *samples, int32_t count, const char
     // The model can get stuck repeating a word. Leaving out the list or changing its style often gets it out, and part of the words is better than none.
     struct Try { transcribe_transcript_style style; bool leans; };
     auto status = TRANSCRIBE_OK;
-    heard->least_sure = 1;
+    std::string picks;
     for (auto now : {Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, true}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN, false}, Try{TRANSCRIBE_TRANSCRIPT_STYLE_VERBATIM, false}}) {
         if (listed.empty() && now.leans) continue;
         params.transcript_style = now.style;
         params.vocabulary = now.leans ? listed.data() : nullptr;
         params.n_vocabulary = now.leans ? static_cast<int32_t>(listed.size()) : 0;
         status = engine.transcribe_run(speech->session, samples, count, &params);
-        heard->least_sure = std::min(heard->least_sure, engine.murmur_least_sure(speech->session));
+        picks += engine.murmur_picks(speech->session);
         if (!Speech::isStuck(status)) break;
     }
     if (status != TRANSCRIBE_OK && !Speech::isStuck(status)) {
@@ -121,6 +121,7 @@ bool mw_speech_run(void *handle, const float *samples, int32_t count, const char
     }
     const char *text = engine.transcribe_full_text(speech->session);
     heard->text = copied(std::string(text ? text : ""));
+    heard->picks = copied(picks);
     int words = engine.transcribe_n_words(speech->session);
     heard->words = static_cast<MwSpan *>(calloc(words > 0 ? words : 1, sizeof(MwSpan)));
     heard->count = 0;
@@ -137,6 +138,7 @@ bool mw_speech_run(void *handle, const float *samples, int32_t count, const char
 void mw_heard_free(MwHeard *heard) {
     free(heard->text);
     free(heard->words);
+    free(heard->picks);
     *heard = {};
 }
 

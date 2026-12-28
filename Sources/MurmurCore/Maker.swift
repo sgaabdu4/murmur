@@ -81,19 +81,19 @@ public enum Maker: String, CaseIterable, Codable, CodingKeyRepresentable, Identi
                     "model": model, "max_output_tokens": most, "instructions": prompt, "input": text,
                     "reasoning": ["effort": "none"], "store": false,
                 ]
-            case .google: google(prompt, ["text": text], most)
+            case .google: google(prompt, [["text": text]], most)
             }
         return try JSONSerialization.data(withJSONObject: all)
     }
 
-    func body(prompt: String, sound: Tidy.Packed, most: Int) throws -> Data {
+    func body(prompt: String, text: String, sound: Tidy.Packed, most: Int) throws -> Data {
         let part = ["inline_data": ["mime_type": sound.kind, "data": sound.data.base64EncodedString()]]
-        return try JSONSerialization.data(withJSONObject: google(prompt, part, most))
+        return try JSONSerialization.data(withJSONObject: google(prompt, [["text": text], part], most))
     }
 
-    private func google(_ prompt: String, _ part: [String: Any], _ most: Int) -> [String: Any] {
+    private func google(_ prompt: String, _ parts: [[String: Any]], _ most: Int) -> [String: Any] {
         [
-            "system_instruction": ["parts": [["text": prompt]]], "contents": [["parts": [part]]],
+            "system_instruction": ["parts": [["text": prompt]]], "contents": [["parts": parts]],
             "generationConfig": ["maxOutputTokens": most, "thinkingConfig": ["thinkingLevel": "MINIMAL"]], "store": false,
         ]
     }

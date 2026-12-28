@@ -13,8 +13,8 @@ void mw_free(char *text);
 
 // Speech
 typedef struct { double from, to; } MwSpan;
-// The lowest certainty of any piece, from 0 to 1.
-typedef struct { char *text; MwSpan *words; int32_t count; float least_sure; } MwHeard;
+// "picks" has a line for each piece: 1 for a new stretch, certainty from 0 to 1, the piece, and what it was chosen from, split by tabs.
+typedef struct { char *text; MwSpan *words; int32_t count; char *picks; } MwHeard;
 void *mw_speech_open(const char *folder, const char *model, int32_t threads, char **problem);
 // It leans towards the listed names, one on each line, when it is not sure what it heard.
 bool mw_speech_run(void *speech, const float *samples, int32_t count, const char *names, MwHeard *heard, char **problem);
