@@ -255,7 +255,7 @@ Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /lis
 Start-Process $exe -ArgumentList "--pretend-microphone", "`"$Out\clips\three.wav`""
 Start-Sleep 5
 Check "A saved key shows only its ending" (Says "0000")
-Press-Talk
+Press-Talk; Start-Sleep 6; Press-Talk
 Check "It sends what was said, and says when the key is refused" (Wait-For 40 { Says "Anthropic did not accept" })
 Picture "8-refused"
 
