@@ -3,7 +3,7 @@ import Foundation
 public enum Fillers {
     private static var sounds: Regex<Substring> { /(?:u+m+|u+h+m*|e+r+m*|h+m+|m{2,}|a+h+m+)/ }
     private static let phrases: [[String]] = [["you", "know"], ["i", "mean"]]
-    private static let meantTwice: Set<String> = [
+    static let meantTwice: Set<String> = [
         "had", "that", "very", "really", "no", "yes", "bye", "so", "many", "much", "please", "ha",
     ]
 

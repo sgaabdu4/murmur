@@ -41,6 +41,10 @@ var everyday: [String: Bool] = [:]
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+if args.first?.hasPrefix("corrections") == true {
+    try await correctionsCommand(args)
+    exit(0)
+}
 let ears = Ears.chosen(ProcessInfo.processInfo.environment["EARS"])
 var tuning = Tuning.best(for: ears)
 let settings = ProcessInfo.processInfo.environment

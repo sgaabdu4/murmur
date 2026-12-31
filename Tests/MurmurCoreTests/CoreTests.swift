@@ -1058,3 +1058,28 @@ private func shop(_ statuses: [String: Int]) -> Tidy {
     choice.use("new", for: .openAI)
     #expect(choice.models == [.anthropic: "new"])
 }
+
+@Test(arguments: [
+    ("Can we meet on Thursday, no, Friday at ten?", "Can we meet on Friday at ten?"),
+    ("Let's do coffee at two, actually three.", "Let's do coffee at three."),
+    ("Book the red room, I mean the blue room, for the meeting.", "Book the blue room, for the meeting."),
+    ("Push it to the staging branch. Scratch that. Push it to main.", "Push it to main."),
+    ("Call me at 8. Sorry, 9 tomorrow.", "Call me at 9 tomorrow."),
+    ("It's not the money that keeps pe-, that keeps people in.", "It's not the money that keeps people in."),
+    ("Look at different parts of the, of the truth.", "Look at different parts of the truth."),
+    ("Can I, can I use my card abroad?", "Can I use my card abroad?"),
+])
+func dropsWhatWasTakenBack(_ said: String, _ meant: String) {
+    #expect(Corrections.clean(said) == meant)
+}
+
+@Test(arguments: [
+    "I actually enjoyed the film a lot.", "No, I don't think that's right.", "There is no reason to wait.",
+    "Report the head, the review line and the hook work.", "We had had enough of it.", "It was a very, very old house.",
+    "We sell clear glass, brown glass, green glass.", "Never share it with the trainer, the client, or anyone.",
+    "When you change it, it works.", "Watch the video, the video has no sound.", "I'd rather have tea than coffee.",
+    "Sorry, I missed your call.", "Do you know what I mean when I say it's slow?", "We need thirty, thirty chairs.",
+])
+func keepsWhatWasMeant(_ said: String) {
+    #expect(Corrections.clean(said) == said)
+}
