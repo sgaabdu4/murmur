@@ -132,7 +132,7 @@ final class Store {
         guard let key = await KeyBox.read(maker) else { return noted(.refused(Self.noKey(maker)), by: maker) }
         let model = tidying.models[maker] ?? ""
         guard maker.listens else { return noted(await tidy.tidy(text, with: maker, model: model, key: key, names: book.words), by: maker) }
-        let outcome = noted(await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, pack: Squeeze.pack), by: maker)
+        let outcome = noted(await tidy.hear(samples, heard: heard, with: maker, model: model, key: key, names: book.words, everyday: heard.everydayWords(Self.isEveryday), pack: Squeeze.pack), by: maker)
         let settled = outcome.text.map { Tidy.settle(.tidied(Cleaner.clean($0, book: book, isEverydayWord: Self.isEveryday)), for: text) } ?? outcome
         learnWords(from: text, putRight: settled.text ?? text)
         return settled
@@ -162,7 +162,9 @@ final class Store {
     }
 
     private func look(for maker: Maker, isGone: Bool) async {
+        let problem = tidyProblem
         tidying.looked(for: maker)
+        tidyProblem = problem
         guard let key = await KeyBox.read(maker) else { return }
         switch await tidy.newest(for: maker, key: key, using: isGone ? nil : tidying.models[maker]) {
         case .model(let newest): tidying.use(newest, for: maker)

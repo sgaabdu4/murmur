@@ -11,6 +11,7 @@ public struct EditWatch: Sendable {
     private static let slowly = 0.25
     private static let quickly = 0.05
     private static let longestForQuick = 2000
+    private static let typedOut = 0.15
 
     private let typed: String
     private var last: String
@@ -26,7 +27,8 @@ public struct EditWatch: Sendable {
         steady = typed
     }
 
-    public var ending: String { shrank ? steady : last }
+    /// Text that changed a moment ago may still be missing its last key, and a half-typed word must not be learned.
+    public var ending: String { !shrank && sameFor >= Self.typedOut ? last : steady }
 
     /// Looks more often while the text is changing, so an edit is seen even when it is sent at once.
     public var untilNextLook: Double {

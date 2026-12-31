@@ -138,7 +138,7 @@ public struct Heard: Equatable, Sendable {
     }
 
     /// Puts in corrections written as "wrong => right", one on each line.
-    func corrected(by reply: String) -> String {
+    func corrected(by reply: String, everyday: Set<String> = []) -> String {
         var words = Self.words(text), doubtful = Set((doubts ?? []).map(\.word))
         for line in reply.split(whereSeparator: \.isNewline) {
             let sides = line.components(separatedBy: "=>").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'[]")) }
@@ -150,8 +150,9 @@ public struct Heard: Equatable, Sendable {
             while start >= 0 {
                 let place = start..<start + wrong.count
                 start -= 1
-                // A short word such as "the" is only wrong where it was in doubt.
-                guard words[place].map(lettersOnly) == wrong, wrong.joined().count >= Self.telling || !doubtful.isDisjoint(with: place) else { continue }
+                // An everyday or short word such as "there" is only wrong where it was in doubt.
+                let unusual = wrong.joined().count >= Self.telling && !wrong.allSatisfy(everyday.contains)
+                guard words[place].map(lettersOnly) == wrong, unusual || !doubtful.isDisjoint(with: place) else { continue }
                 let opens = words[place.lowerBound].prefix { !$0.isLetter && !$0.isNumber }
                 let ends = String(words[place.upperBound - 1].reversed().prefix { !$0.isLetter && !$0.isNumber && !sides[1].hasSuffix(String($0)) }.reversed())
                 let better = Self.words(opens + sides[1] + ends)
@@ -161,6 +162,11 @@ public struct Heard: Equatable, Sendable {
             }
         }
         return words.joined(separator: " ")
+    }
+
+    /// The everyday words of the text, worked out where the spell checker may be used.
+    public func everydayWords(_ isEveryday: (String) -> Bool) -> Set<String> {
+        Set(Self.words(text).map(lettersOnly).filter { !$0.isEmpty && isEveryday($0) })
     }
 
     private static let mostLost = 8, telling = 5
