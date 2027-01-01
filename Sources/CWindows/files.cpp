@@ -111,6 +111,17 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
 }
 }
 
+char *mw_file_sha256(const char *file) {
+    HANDLE h = CreateFileW(wide(file).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return copied(std::string());
+    Hash hash;
+    std::string buffer(1 << 20, '\0');
+    DWORD got = 0;
+    while (ReadFile(h, &buffer[0], (DWORD)buffer.size(), &got, nullptr) && got > 0) hash.add((BYTE *)&buffer[0], got);
+    CloseHandle(h);
+    return copied(hash.text());
+}
+
 bool mw_download(const char *url, const char *file, const char *sha256, MwProgress progress, void *context, char **problem) {
     std::string wrong;
     LONGLONG before = 0;

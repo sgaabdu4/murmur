@@ -83,10 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         store.problem = nil
         store.speech = needsDownload ? .downloading(0) : .preparing
         do {
+            // Only a download reports progress, including a fresh copy of a model that would not load.
             try await transcriber.load { part in
-                guard needsDownload else { return }
                 Task { @MainActor [store = self.store] in
-                    guard case .downloading = store.speech else { return }
+                    guard store.speech != .ready, store.speech != .failed else { return }
                     store.speech = part < 1 ? .downloading(part) : .preparing
                 }
             }
