@@ -84,7 +84,7 @@ function Settings-Parts {
 function Notice { (Settings-Parts | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match "speech model" }) -join "" }
 $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
 $open = [IO.File]::ReadAllText($hosts)
-[IO.File]::WriteAllText($hosts, $open + "`r`n10.255.255.1 huggingface.co`r`n")
+[IO.File]::WriteAllText($hosts, $open + "`r`n10.255.255.1 github.com`r`n")
 ipconfig /flushdns | Out-Null
 $blocked = Start-Process $exe -PassThru
 $from = Get-Date

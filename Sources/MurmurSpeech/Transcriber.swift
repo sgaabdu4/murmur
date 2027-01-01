@@ -11,8 +11,7 @@ public actor Transcriber {
     private var tuning: Tuning
     public private(set) var secondLooks = 0
 
-    public init(ears: Ears = .parakeet, tuning: Tuning? = nil, keepLoaded: Duration = .seconds(120)) {
-        Models.lock
+    public init(ears: Ears = .cohere, tuning: Tuning? = nil, keepLoaded: Duration = .seconds(120)) {
         self.ears = ears
         self.tuning = tuning ?? .best(for: ears)
         self.keepLoaded = keepLoaded
@@ -29,14 +28,7 @@ public actor Transcriber {
         let task = Task { [ears] in try await Listener.open(ears, progress: progress) }
         loading = task
         defer { loading = nil }
-        let loaded: Listener
-        do {
-            loaded = try await task.value
-        } catch where ears != .parakeet && (ears.isDownloaded || Ears.parakeet.isDownloaded) {
-            ears = .parakeet
-            tuning = .best(for: .parakeet)
-            loaded = try await Listener.open(.parakeet, progress: progress)
-        }
+        let loaded = try await task.value
         manager = loaded
         sleepLater()
         return loaded
@@ -47,7 +39,7 @@ public actor Transcriber {
         manager.favour(words)
         _ = manager.steps?()
         defer { sleepLater() }
-        let listening = Listening(quietAround: tuning.quietAround, ignoresNoise: ears == .cohere)
+        let listening = Listening(quietAround: tuning.quietAround, ignoresNoise: true)
         guard let answer = try await listening.hear(samples, write: { Result(asr: try await manager.write($0)) }) else { return Heard(text: "") }
         secondLooks += answer.secondLooks
         guard let steps = manager.steps?() else { return Heard(text: answer.text, doubts: nil) }

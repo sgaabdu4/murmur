@@ -47,7 +47,7 @@ std::string fetch(const char *url, const std::wstring &file, const char *sha256,
     parts.lpszUrlPath = path; parts.dwUrlPathLength = 2048;
     auto lost = [&] {
         isLost = true;
-        return "Could not reach huggingface.co for the speech model (" + std::to_string(GetLastError()) + "). The internet may be off, or a security app may be blocking it.";
+        return "Could not reach github.com for the speech model (" + std::to_string(GetLastError()) + "). The internet may be off, or a security app may be blocking it.";
     };
     if (!WinHttpCrackUrl(address.c_str(), 0, 0, &parts)) return lost();
     Internet session{WinHttpOpen(L"Murmur", route, nullptr, nullptr, 0)};
