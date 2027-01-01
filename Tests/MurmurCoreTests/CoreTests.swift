@@ -555,7 +555,7 @@ func learnsAnEditThatIsSentStraightAway(_ afterSending: String?) {
     #expect(ends(typed, looks) == [Change(heard: "widlers", meant: "windows", previous: "For", next: "it")])
 }
 
-@Test(arguments: [0.06, 0.1, 0.2, 0.4])
+@Test(arguments: [0.2, 0.3, 0.5])
 func learnsAnEditSentRightAfterTheLastKey(_ wait: Double) {
     let start = "Please remove all the ", end = " from this page."
     for offset in stride(from: 0.0, to: 0.25, by: 0.01) {
@@ -566,6 +566,22 @@ func learnsAnEditSentRightAfterTheLastKey(_ wait: Double) {
             time += edit.untilNextLook
         }
         #expect(ChangeFinder.changes(typed: start + "slot" + end, now: edit.ending).map(\.meant) == ["slop"])
+    }
+}
+
+@Test(arguments: [0.01, 0.03, 0.05, 0.08, 0.12])
+func neverLearnsAHalfTypedWord(_ wait: Double) {
+    let typed = "Please ask Murrowan about it.", name = "Murrowen"
+    for offset in stride(from: 0.0, to: 0.25, by: 0.01) {
+        var edit = EditWatch(typed: typed), time = offset
+        while time < 9 {
+            let typing = time - 2, keys = min(Int(max(typing, 0) / 0.12) + 1, name.count)
+            let sent = typing >= 0.12 * Double(name.count - 1) + wait
+            let now = typing < 0 ? typed : sent ? "" : typed.replacingOccurrences(of: "Murrowan", with: String(name.prefix(keys)))
+            if case .finish = edit.saw(now, after: edit.untilNextLook) { break }
+            time += edit.untilNextLook
+        }
+        #expect([[], [name]].contains(ChangeFinder.changes(typed: typed, now: edit.ending).map(\.meant)))
     }
 }
 
@@ -883,6 +899,17 @@ private func heard(_ status: Int, _ reply: String, seconds: Int = 20, _ words: H
     #expect(one.corrected(by: "[Zorvenry,] => $1 \\ costs,") == "Put the Zorven in the $1 \\ costs, then \"the Zorven.\"")
 }
 
+@Test func putsAnEverydayWordRightOnlyWhereItWasInDoubt() {
+    let text = "Put it over there and there car is fine.", pieces = ["Put", "it", "over", "there", "and", "there", "car", "is", "fine", "."]
+    let steps = pieces.enumerated().map { i, one in
+        Step(piece: one == "." ? one : "\u{2581}" + one, sure: i == 5 ? 0.4 : 0.99, choices: i == 5 ? ["\u{2581}there", "\u{2581}their"] : [], opens: i == 0)
+    }
+    let there = Heard(text: text, main: text, times: (0..<9).map { Double($0)...Double($0) + 0.5 }, length: 10, steps: steps)
+    #expect(there.doubts?.map(\.word) == [5])
+    let everyday: Set<String> = ["put", "it", "over", "there", "and", "car", "is", "fine", "their"]
+    #expect(there.corrected(by: "there => their", everyday: everyday) == "Put it over there and their car is fine.")
+}
+
 @Test func doesNotOverdoACorrection() {
     #expect(doubtful().corrected(by: "Ask Murrowan about => Ask") == "Ask Murrowan about the plan.")
     #expect(Heard(text: "Leave the red one by the door.").corrected(by: "the => their") == "Leave the red one by the door.")
@@ -1030,4 +1057,29 @@ private func shop(_ statuses: [String: Int]) -> Tidy {
     choice.use("new", for: .anthropic)
     choice.use("new", for: .openAI)
     #expect(choice.models == [.anthropic: "new"])
+}
+
+@Test(arguments: [
+    ("Can we meet on Thursday, no, Friday at ten?", "Can we meet on Friday at ten?"),
+    ("Let's do coffee at two, actually three.", "Let's do coffee at three."),
+    ("Book the red room, I mean the blue room, for the meeting.", "Book the blue room, for the meeting."),
+    ("Push it to the staging branch. Scratch that. Push it to main.", "Push it to main."),
+    ("Call me at 8. Sorry, 9 tomorrow.", "Call me at 9 tomorrow."),
+    ("It's not the money that keeps pe-, that keeps people in.", "It's not the money that keeps people in."),
+    ("Look at different parts of the, of the truth.", "Look at different parts of the truth."),
+    ("Can I, can I use my card abroad?", "Can I use my card abroad?"),
+])
+func dropsWhatWasTakenBack(_ said: String, _ meant: String) {
+    #expect(Corrections.clean(said) == meant)
+}
+
+@Test(arguments: [
+    "I actually enjoyed the film a lot.", "No, I don't think that's right.", "There is no reason to wait.",
+    "Report the head, the review line and the hook work.", "We had had enough of it.", "It was a very, very old house.",
+    "We sell clear glass, brown glass, green glass.", "Never share it with the trainer, the client, or anyone.",
+    "When you change it, it works.", "Watch the video, the video has no sound.", "I'd rather have tea than coffee.",
+    "Sorry, I missed your call.", "Do you know what I mean when I say it's slow?", "We need thirty, thirty chairs.",
+])
+func keepsWhatWasMeant(_ said: String) {
+    #expect(Corrections.clean(said) == said)
 }

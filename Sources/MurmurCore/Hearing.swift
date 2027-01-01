@@ -12,7 +12,7 @@ extension Tidy {
     static let longestHearing = 600.0
 
     /// Has the model listen to the doubtful parts of a recording and put right what was misheard. The answer still has to be checked with `settle`.
-    public func hear(_ samples: [Float], heard: Heard, with maker: Maker, model: String, key: String, names: [String], pack: Pack) async -> Outcome {
+    public func hear(_ samples: [Float], heard: Heard, with maker: Maker, model: String, key: String, names: [String], everyday: Set<String> = [], pack: Pack) async -> Outcome {
         guard maker.listens, heard.doubts?.isEmpty != true, Double(samples.count) / Double(Sound.rate) <= Self.longestHearing else { return .kept }
         let short = Sound.withoutPauses(heard.clips(of: samples)), seconds = Double(short.count) / Double(Sound.rate)
         let sound = pack(short) ?? Packed(data: Wav.packSmall(short), kind: "audio/wav")
@@ -21,7 +21,7 @@ extension Tidy {
         guard let body = try? maker.body(prompt: prompt, text: heard.marked, sound: sound, most: 1024 + Int(seconds) * 10) else { return .kept }
         let outcome = await answer(to: Ask(maker: maker, key: key, path: maker.path(model), body: body, seconds: 4 + seconds / 25), by: maker)
         guard case .tidied(let reply) = outcome else { return outcome }
-        let corrected = heard.corrected(by: reply)
+        let corrected = heard.corrected(by: reply, everyday: everyday)
         return corrected == heard.text ? .kept : .tidied(corrected)
     }
 

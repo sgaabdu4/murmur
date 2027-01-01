@@ -279,7 +279,7 @@ Check "Installing again closes the old copy and opens the new one" (Wait-For 20 
 
 Get-Process Murmur | Stop-Process -Force
 Wait-For 10 { -not (Get-Process Murmur -ErrorAction Ignore) } | Out-Null
-Say "Can we meet on Thursday, no sorry, on Friday afternoon?" "$Out\clips\three.wav"
+Say "I think we should actually meet on Friday afternoon." "$Out\clips\three.wav"
 $kept = [Hands]::Keep("Murmur/Anthropic", "sk-ant-api03-thisisnotarealkey000000")
 Check "A made-up key is saved for the next part" ($kept -and [bool]((cmdkey /list) -match "Murmur/Anthropic"))
 [IO.File]::WriteAllText("$data\settings.json", '{"key":163,"microphone":"","tail":1,"keepsDay":true,"tidying":{"isOn":true,"maker":"anthropic","endings":{"anthropic":"0000"},"models":{"anthropic":"claude-haiku-0"},"lookedAt":{},"costs":{"anthropic":1.35}}}')

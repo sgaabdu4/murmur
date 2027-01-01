@@ -41,6 +41,10 @@ var everyday: [String: Bool] = [:]
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+if args.first?.hasPrefix("corrections") == true {
+    try await correctionsCommand(args)
+    exit(0)
+}
 let ears = Ears.chosen(ProcessInfo.processInfo.environment["EARS"])
 var tuning = Tuning.best(for: ears)
 let settings = ProcessInfo.processInfo.environment
@@ -93,7 +97,7 @@ if args[0] == "hear" {
         let heard = try await transcriber.transcribe(audio, words: names).unsettled(by: book)
         let clean = { (text: String) in Cleaner.clean(text, book: book, isEverydayWord: { word in MainActor.assumeIsolated { isEveryday(word) } }) }
         let plain = clean(heard.text)
-        let raw = heard.doubts?.isEmpty == true ? nil : await tidy.hear(audio, heard: heard, with: .google, model: model, key: key, names: names, pack: Squeeze.pack)
+        let raw = heard.doubts?.isEmpty == true ? nil : await tidy.hear(audio, heard: heard, with: .google, model: model, key: key, names: names, everyday: heard.everydayWords { word in MainActor.assumeIsolated { isEveryday(word) } }, pack: Squeeze.pack)
         let outcome = raw.map { one in one.text.map { Tidy.settle(.tidied(clean($0)), for: plain) } ?? one }
         if raw == nil { kept.append(ContinuousClock.now - from) } else { sent.append(ContinuousClock.now - from) }
         all[file.lastPathComponent] = [plain, outcome?.text ?? plain, raw.map { "\($0)" } ?? "not sent"]

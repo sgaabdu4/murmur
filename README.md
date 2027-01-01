@@ -44,6 +44,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 ## What else it does
 
 - **Tidies as it types.** "Um" and "uh" go. Repeated words go. Sentences get capitals, full stops and question marks.
+- **Drops what you take back.** "Thursday, no, Friday" becomes "Friday", and "can I, can I use it" becomes "can I use it". Lists and words you mean twice stay.
 - **Writes numbers properly.** "Three thirty pm" becomes 3:30 pm, and "two hundred and fifty pounds" becomes £250.
 - **Writes email and web addresses.** "Sam at example dot com" becomes sam@example.com.
 - **Spells medical words.** "Metaprolol" becomes metoprolol. If a word could be two different medicines, it is left as heard. Always check medicines and doses yourself.
@@ -54,7 +55,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 
 ## Tidy with AI, if you want it
 
-Murmur works fully without this. If you add your own Anthropic, OpenAI or Gemini key in settings, a small AI model can also remove false starts, follow a change of mind ("Thursday, no sorry, Friday") and fix words that were misheard, including the ones on your list.
+Murmur works fully without this. If you add your own Anthropic, OpenAI or Gemini key in settings, a small AI model can also remove the false starts Murmur leaves, and fix words that were misheard, including the ones on your list.
 
 - **Your key picks the model.** Anthropic uses Claude Haiku and OpenAI uses GPT Luna, always the newest one. With more than one key, you choose.
 - **Gemini also listens.** With a Gemini key, Murmur sends the few seconds around a word it is not sure of to Google's Gemini Helium, with the text. It only puts misheard words right, and leaves false starts as they are. This fixes the most mistakes, and is the only choice that sends your voice.
