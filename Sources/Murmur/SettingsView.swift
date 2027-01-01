@@ -28,6 +28,10 @@ struct SettingsView: View {
                 Picker("Keep listening after I stop", selection: $store.tail) {
                     ForEach([0.5, 1, 1.5, 2, 3], id: \.self) { Text($0 == 1 ? "1 second" : "\($0.formatted()) seconds").tag($0) }
                 }
+                Toggle(isOn: $store.quietens) {
+                    Text("Turn other sounds off while I talk")
+                    Text("Only sound from the speakers. A video or song playing nearby can be written down instead of you.")
+                }
                 Toggle("Open when my Mac starts", isOn: $store.opensAtLogin)
                 if store.updates.isOn {
                     Toggle("Check for updates by itself", isOn: $store.updates.checksByItself)

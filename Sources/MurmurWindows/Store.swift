@@ -10,6 +10,8 @@ final class Store {
         var tail = 1.0
         var keepsDay = true
         var tidying: TidyChoice?
+        var quietens: Bool?
+        var quietened: String?
     }
 
     private(set) var book: WordBook
@@ -176,6 +178,7 @@ final class Store {
                         all.has_updates = hasUpdates
                         all.checks_updates = mw_updates_checks()
                         all.keeps_day = choices.keepsDay
+                        all.quietens = choices.quietens ?? true
                         all.download = download ?? -1
                         all.problem = problem
                         all.words = words
@@ -209,6 +212,7 @@ final class Store {
         case MW_SET_TAIL: choices.tail = number
         case MW_SET_START: mw_set_opens_at_start(number != 0)
         case MW_SET_UPDATES: mw_updates_set_checks(number != 0)
+        case MW_SET_QUIETENS: choices.quietens = number != 0
         case MW_SET_KEEPS_DAY:
             choices.keepsDay = number != 0
             if !choices.keepsDay { Task { [diary] in try? await diary.deleteAll() } }

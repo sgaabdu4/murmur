@@ -44,6 +44,7 @@ There is nothing to train and no list to fill in. If it learned something you di
 ## What else it does
 
 - **Tidies as it types.** "Um" and "uh" go. Repeated words go. Sentences get capitals, full stops and question marks.
+- **Turns other sounds off while you talk.** A video or song playing from your speakers can be written down instead of you, so Murmur turns it off while you hold the key and back on after. Headphones are left alone. You can turn this off in settings.
 - **Drops what you take back.** "Thursday, no, Friday" becomes "Friday", and "can I, can I use it" becomes "can I use it". Lists and words you mean twice stay.
 - **Writes numbers properly.** "Three thirty pm" becomes 3:30 pm, and "two hundred and fifty pounds" becomes £250.
 - **Writes email and web addresses.** "Sam at example dot com" becomes sam@example.com.

@@ -46,6 +46,11 @@ typedef void (*MwSound)(void *context, const float *samples, int32_t count);
 void *mw_microphone_start(const char *id, MwSound sound, void *context);
 void mw_microphone_stop(void *microphone);
 
+// Other sound while someone talks. The form factor is Windows' own number, or -1. Muting returns the names of the apps it muted, one on each line.
+int32_t mw_output_form_factor(void);
+char *mw_quiet_others(void);
+void mw_unquiet(const char *names);
+
 // Keyboard
 typedef enum { MW_KEY_PRESSED, MW_KEY_RELEASED, MW_KEY_USED_AS_SHORTCUT } MwKeyEvent;
 typedef void (*MwKey)(MwKeyEvent event, double held);
@@ -92,7 +97,7 @@ typedef struct {
     int32_t key;
     const char *microphone;
     double tail;
-    bool opens_at_start, has_updates, checks_updates, keeps_day;
+    bool opens_at_start, has_updates, checks_updates, keeps_day, quietens;
     double download;
     const char *problem;
     const char *words;
@@ -106,7 +111,7 @@ typedef struct {
 typedef enum {
     MW_SET_KEY, MW_SET_MICROPHONE, MW_SET_TAIL, MW_SET_START, MW_SET_UPDATES, MW_SET_KEEPS_DAY,
     MW_ADD_WORD, MW_REMOVE_WORD, MW_REMOVE_FIX, MW_TRY_AGAIN,
-    MW_SET_TIDIES, MW_SET_MAKER, MW_ADD_KEY, MW_REMOVE_KEY
+    MW_SET_TIDIES, MW_SET_MAKER, MW_ADD_KEY, MW_REMOVE_KEY, MW_SET_QUIETENS
 } MwEdit;
 void mw_settings_show(const MwSettings *settings, void (*edited)(MwEdit edit, const char *text, double number));
 void mw_settings_update(const MwSettings *settings);

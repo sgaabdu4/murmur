@@ -1087,3 +1087,13 @@ func dropsWhatWasTakenBack(_ said: String, _ meant: String) {
 func keepsWhatWasMeant(_ said: String) {
     #expect(Corrections.clean(said) == said)
 }
+
+@Test func turnsDownOnlyWhatTheMicrophoneCanHear() {
+    let code = OtherSounds.code
+    #expect(OtherSounds.macReaches(transport: code("bltn"), source: code("ispk")) && OtherSounds.macReaches(transport: code("bltn"), source: nil))
+    #expect(OtherSounds.macReaches(transport: code("hdmi"), source: nil) && OtherSounds.macReaches(transport: code("airp"), source: nil))
+    #expect(!OtherSounds.macReaches(transport: code("bltn"), source: code("hdpn")) && !OtherSounds.macReaches(transport: code("blue"), source: nil))
+    #expect(!OtherSounds.macReaches(transport: code("usb "), source: nil) && !OtherSounds.macReaches(transport: code("grup"), source: nil))
+    #expect(OtherSounds.windowsReaches(formFactor: 1) && OtherSounds.windowsReaches(formFactor: 9))
+    #expect(!OtherSounds.windowsReaches(formFactor: 3) && !OtherSounds.windowsReaches(formFactor: 5) && !OtherSounds.windowsReaches(formFactor: -1))
+}

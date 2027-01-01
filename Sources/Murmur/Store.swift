@@ -38,6 +38,7 @@ final class Store {
     var key: TalkKey { didSet { UserDefaults.standard.set(key.rawValue, forKey: "key") } }
     var microphone: String { didSet { UserDefaults.standard.set(microphone, forKey: "microphone") } }
     var tail: Double { didSet { UserDefaults.standard.set(tail, forKey: "tail") } }
+    var quietens: Bool { didSet { UserDefaults.standard.set(quietens, forKey: "quietens") } }
     var keepsDay: Bool {
         didSet {
             UserDefaults.standard.set(keepsDay, forKey: "keepsDay")
@@ -75,6 +76,7 @@ final class Store {
         key = defaults.string(forKey: "key").flatMap(TalkKey.init) ?? .rightOption
         microphone = defaults.string(forKey: "microphone") ?? ""
         tail = defaults.object(forKey: "tail") as? Double ?? 1
+        quietens = defaults.object(forKey: "quietens") as? Bool ?? true
         keepsDay = defaults.object(forKey: "keepsDay") as? Bool ?? true
         tidying = defaults.data(forKey: "tidying").flatMap { try? JSONDecoder().decode(TidyChoice.self, from: $0) } ?? TidyChoice()
         if !defaults.bool(forKey: "openedBefore") {

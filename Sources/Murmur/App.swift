@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var panel: PillPanel?
     private var waitingToShow: WordBook.Fix?
     private lazy var learner = Learner(store: store)
+    private let quieter = Quieter()
     private lazy var recorder = Recorder { [pill] level in Task { @MainActor in pill.heard(level) } }
     private var menuBarItem: NSStatusItem?
     private var tidyItems: [NSMenuItem] = []
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private static let holdToTalk: TimeInterval = 0.6
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Quieter.restoreLeftover()
         addMenuBarItem()
         pill.openSettings = { [weak self] in self?.openSettings() }
         pill.undo = { [weak self] fix in
@@ -107,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return .terminateLater
     }
 
+    func applicationWillTerminate(_ notification: Notification) { quieter.restore() }
+
     private func stopWhenLocked() {
         let own = NSWorkspace.shared.notificationCenter
         let away: [(NotificationCenter, Notification.Name)] = [
@@ -155,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         Task {
             _ = await starting?.value
             _ = await recorder.stop()
+            quieter.restore()
             phase = .idle
             if startsAgain {
                 startsAgain = false
@@ -174,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         pill.reset()
         pill.state = .listening
         showPill()
+        if store.quietens { quieter.quieten() }
         Task { try? await transcriber.load() }
         Task { await store.getReady() }
         starting = Task {
@@ -187,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         Task {
             guard await starting?.value == false else { return }
             stopLater?.cancel()
+            quieter.restore()
             phase = .idle
             showBriefly(.message("No microphone. Check Privacy settings."), for: 4)
         }
@@ -198,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let app = FocusedField.frontProcess
         stopLater?.cancel()
         defer {
+            quieter.restore()
             phase = .idle
             if startsAgain {
                 startsAgain = false
@@ -213,6 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()
+        quieter.restore()
         recorder.prepare(microphone: store.microphone)
         pill.state = .working
         do {
