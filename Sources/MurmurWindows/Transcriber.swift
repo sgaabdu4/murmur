@@ -10,7 +10,7 @@ actor Transcriber {
     }
 
     private static let name = "cohere-transcribe-2.0-nano-Q6_K.gguf"
-    private static let address = "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/" + name
+    private static let address = "https://github.com/sgaabdu4/murmur/releases/download/models-1/" + name
     private static let fingerprint = "367ab6e7dabc0e9c439281fa65565fc47a81080bb8c7cbaafd754d6e8fd2ffaf"
     private static let file = Folder.data + "\\" + name
     private static let threads = Int32(min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2)))

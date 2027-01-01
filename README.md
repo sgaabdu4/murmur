@@ -69,7 +69,7 @@ Murmur works fully without this. If you add your own Anthropic, OpenAI or Gemini
 
 ## Private and light
 
-- Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates, unless you turn on tidying with AI.
+- Speech is turned into text on your computer. The internet is only used to download the speech model and to look for updates, both from this project on GitHub, unless you turn on tidying with AI.
 - With tidying on, the text of a dictation that needs it goes to the company whose key you added, along with your list of words (the newest 100), so that it can put misheard ones right. If the list has people's names in it, those are sent too. Nothing is sent when you are in a password box.
 - Your voice is never sent to Anthropic or OpenAI. If you choose Gemini, the few seconds around a word Murmur is not sure of are sent to Google, with the text and your list of words. The rest stays on your computer. Use a key with billing turned on: Google may read and learn from what is sent with a free one, and does not allow free ones in the UK, the EU or Switzerland for this.
 - Your key is kept in the Mac's Keychain or in Windows Credential Manager. Settings only show its last four characters.
@@ -118,8 +118,7 @@ To rebuild the test audio, run `python3 eval/make_audio.py`, then `murmur-bench 
 
 ## Thanks to
 
-- [Cohere Transcribe 2.0 Nano](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml), the speech model (Apache 2.0)
-- [Parakeet](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml) by NVIDIA, the backup model (CC BY 4.0)
+- [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), the speech model (Apache 2.0), converted for Macs by [FluidInference](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) and for Windows by [handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf). Murmur downloads an unchanged copy from [its own release](https://github.com/sgaabdu4/murmur/releases/tag/models-1), once.
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), which runs the models on the Mac
 - [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which runs the model on Windows, with a small change in `scripts/windows/lean.patch` so it leans towards your listed words
 - [Sparkle](https://sparkle-project.org) and [WinSparkle](https://winsparkle.org), which handle updates
