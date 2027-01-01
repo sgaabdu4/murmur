@@ -28,6 +28,7 @@ void mw_free_sound(uint8_t *sound);
 // Files
 typedef void (*MwProgress)(void *context, double part);
 bool mw_download(const char *url, const char *file, const char *sha256, MwProgress progress, void *context, char **problem);
+char *mw_file_sha256(const char *file);
 char *mw_data_folder(void);
 char *mw_app_folder(void);
 char *mw_user_name(void);

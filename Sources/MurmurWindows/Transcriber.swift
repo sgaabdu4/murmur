@@ -20,6 +20,14 @@ actor Transcriber {
 
     static var isDownloaded: Bool { FileManager.default.fileExists(atPath: file) }
 
+    /// A model that will not open is downloaded again only if the file is no longer the published one.
+    static func discardIfDamaged() async -> Bool {
+        await Task.detached {
+            guard taken(mw_file_sha256(file)) != fingerprint else { return false }
+            return (try? FileManager.default.removeItem(atPath: file)) != nil
+        }.value
+    }
+
     static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         try await Task.detached {
             final class Told: Sendable {

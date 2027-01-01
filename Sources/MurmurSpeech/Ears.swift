@@ -33,6 +33,17 @@ struct Listener: Sendable {
         ?? modelsFolder.appending(path: "cohere-transcribe-2.0-nano/q8")
     private static let bigDecoder = "cohere_decoder_cache_external_v5.mlmodelc", smallDecoder = "cohere_decoder_cache_external_v5_int8.mlmodelc"
 
+    private static let fetchedAgain = "speechModelFetchedAgain"
+
+    /// A model that will not load may be damaged, so it is downloaded again, but only once until one loads.
+    static func forgetDamaged() -> Bool {
+        guard !UserDefaults.standard.bool(forKey: fetchedAgain), (try? FileManager.default.removeItem(at: cohereFolder)) != nil else { return false }
+        UserDefaults.standard.set(true, forKey: fetchedAgain)
+        return true
+    }
+
+    static func loadedWell() { UserDefaults.standard.removeObject(forKey: fetchedAgain) }
+
     private static func has(_ part: String) -> Bool {
         let inside = part.hasSuffix(".mlmodelc") ? ["/coremldata.bin", "/weights/weight.bin"] : [""]
         return inside.allSatisfy { FileManager.default.fileExists(atPath: cohereFolder.path + "/" + part + $0) }

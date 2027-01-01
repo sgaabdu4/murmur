@@ -25,10 +25,17 @@ public actor Transcriber {
         idle?.cancel()
         if let manager { return manager }
         if let loading { return try await loading.value }
+        let wasDownloaded = ears.isDownloaded
         let task = Task { [ears] in try await Listener.open(ears, progress: progress) }
         loading = task
         defer { loading = nil }
-        let loaded = try await task.value
+        let loaded: Listener
+        do {
+            loaded = try await task.value
+        } catch where wasDownloaded && Listener.forgetDamaged() {
+            loaded = try await Listener.open(ears, progress: progress)
+        }
+        Listener.loadedWell()
         manager = loaded
         sleepLater()
         return loaded

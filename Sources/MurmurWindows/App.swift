@@ -62,14 +62,20 @@ final class App {
     private func loadSpeech() async {
         guard store.download == nil else { return }
         store.problem = nil
-        do {
-            if !Transcriber.isDownloaded {
-                store.download = 0
-                try await Transcriber.download { part in Task { @Screen in if App.shared.store.download != nil { App.shared.store.download = part } } }
+        for attempt in 0..<2 {
+            do {
+                if !Transcriber.isDownloaded {
+                    store.download = 0
+                    try await Transcriber.download { part in Task { @Screen in if App.shared.store.download != nil { App.shared.store.download = part } } }
+                }
+                try await transcriber.load()
+                break
+            } catch {
+                store.download = nil
+                if attempt == 0, Transcriber.isDownloaded, await Transcriber.discardIfDamaged() { continue }
+                store.problem = (error as? Problem)?.text ?? error.localizedDescription
+                break
             }
-            try await transcriber.load()
-        } catch {
-            store.problem = (error as? Problem)?.text ?? error.localizedDescription
         }
         store.download = nil
     }
