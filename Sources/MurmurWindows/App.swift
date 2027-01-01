@@ -10,6 +10,7 @@ final class App {
     private let pill = Pill()
     private let transcriber = Transcriber()
     private lazy var learner = Learner(store: store)
+    private lazy var quieter = Quieter(store: store)
     private lazy var recorder: Recorder = Recorder(pretend: Main.value(after: "--pretend-microphone")) { level in
         Task { @Screen in App.shared.pill.heard(level) }
     }
@@ -26,6 +27,7 @@ final class App {
     private static let holdToTalk = 0.6
 
     func start() {
+        quieter.restore()
         mw_pill_create { @Sendable button in
             let kind = button.rawValue
             Task { @Screen in App.shared.clicked(kind) }
@@ -137,6 +139,7 @@ final class App {
         Task {
             _ = await starting?.value
             _ = await recorder.stop()
+            quieter.restore()
             phase = .idle
         }
     }
@@ -151,12 +154,14 @@ final class App {
         }
         pill.reset()
         pill.state = .listening
+        quieter.quieten()
         Task { try? await transcriber.load() }
         Task { await store.getReady() }
         starting = Task { await recorder.start(microphone: store.choices.microphone) }
         Task {
             guard await starting?.value == false else { return }
             stopLater?.cancel()
+            quieter.restore()
             phase = .idle
             showBriefly(.message("No microphone. Check Privacy settings."), for: 4)
         }
@@ -167,7 +172,10 @@ final class App {
         phase = .finishing
         let app = mw_front_app()
         stopLater?.cancel()
-        defer { phase = .idle }
+        defer {
+            quieter.restore()
+            phase = .idle
+        }
         guard await starting?.value == true else { return }
         pill.state = .finishing
         let tail = TailWatcher(least: store.choices.tail)
@@ -177,6 +185,7 @@ final class App {
             try? await Task.sleep(for: .milliseconds(60))
         }
         let samples = await recorder.stop()
+        quieter.restore()
         pill.state = .working
         let look = await Field.focused()
         do {

@@ -10,7 +10,7 @@
 namespace {
 enum Control {
     addButton = IDOK, notice = 100, progress, again, keyLabel, keyBox, microphoneLabel, microphoneBox, tailLabel, tailBox,
-    startBox, updatesBox, keepsBox, keepsNote,
+    startBox, updatesBox, quietBox, keepsBox, keepsNote,
     tidyLabel, tidyBox, modelLabel, modelBox, firstKey, firstRemove, secondKey, secondRemove, thirdKey, thirdRemove, keyEdit, keyAdd, tidyProblem, tidyNote, wordsLabel, wordEdit, wordList, wordRemove, fixesLabel, fixList, fixRemove
 };
 struct Key { int code; const wchar_t *name; };
@@ -76,7 +76,7 @@ void layout(bool resize) {
         y += 36;
     }
     y += 4;
-    for (int box : {startBox, updatesBox, keepsBox}) {
+    for (int box : {quietBox, startBox, updatesBox, keepsBox}) {
         bool visible = box != updatesBox || hasUpdates;
         place(box, left, y, wide, 22, visible);
         if (visible) y += 28;
@@ -191,6 +191,7 @@ void fill(const MwSettings &s) {
     SendMessageW(at(startBox), BM_SETCHECK, s.opens_at_start, 0);
     SendMessageW(at(updatesBox), BM_SETCHECK, s.checks_updates, 0);
     SendMessageW(at(keepsBox), BM_SETCHECK, s.keeps_day, 0);
+    SendMessageW(at(quietBox), BM_SETCHECK, s.quietens, 0);
     fillList(wordList, words, lines(s.words), false);
     fillList(fixList, fixes, lines(s.fixes), true);
     fillTidy(s);
@@ -250,6 +251,7 @@ void command(int id, int what) {
     case startBox: tell(MW_SET_START, "", isChecked(startBox)); break;
     case updatesBox: tell(MW_SET_UPDATES, "", isChecked(updatesBox)); break;
     case keepsBox: tell(MW_SET_KEEPS_DAY, "", isChecked(keepsBox)); break;
+    case quietBox: tell(MW_SET_QUIETENS, "", isChecked(quietBox)); break;
     case wordRemove:
         if ((i = selected(wordList, LB_GETCURSEL)) >= 0) tell(MW_REMOVE_WORD, narrow(words[i]).c_str(), 0);
         break;
@@ -310,6 +312,7 @@ void create() {
     make(tailLabel, L"STATIC", L"Keep listening after I stop", 0);
     make(tailBox, L"COMBOBOX", L"", drop);
     for (auto &tail : tails) SendMessageW(at(tailBox), CB_ADDSTRING, 0, (LPARAM)tail.name);
+    make(quietBox, L"BUTTON", L"Turn other sounds off while I talk", check);
     make(startBox, L"BUTTON", L"Open when Windows starts", check);
     make(updatesBox, L"BUTTON", L"Check for updates by itself", check);
     make(keepsBox, L"BUTTON", L"Keep my dictations for 24 hours", check);
