@@ -176,8 +176,15 @@ enum Rules {
         // Two words of the same kind side by side: "Thursday, no, Friday".
         let allowed = strong ? w.kinds[r].isContent || w.kinds[r] == .verb : w.kinds[r].isContent
         if allowed, w.kinds[i - 1].sameGroup(w.kinds[r]), w.keys[i - 1] != w.keys[r] {
+            // "Brick Lane, sorry, Chocolate Lane" and "the kitchen table, no, dining table" end alike, so as many words go as come before the shared end.
+            if let k = (1...3).first(where: { r + $0 < w.count && w.keys[r + $0] == w.keys[i - 1] }), i - 1 - k >= near,
+                !(i - 1 - k..<i - 1).contains(where: { w.pause[$0] || w.ends[$0] })
+            {
+                return i - 1 - k
+            }
             var j = i - 1
-            while j > near, w.kinds[j - 1] == .adjective, !w.pause[j - 1] { j -= 1 }
+            // A name of several words, such as "New York, no, San Francisco", goes as a whole.
+            while j > near, !w.pause[j - 1], w.kinds[j - 1] == .adjective || (w.kinds[r] == .name && w.kinds[j - 1] == .name) { j -= 1 }
             return j
         }
         // A question started again: "What acts, or rather, how do you".

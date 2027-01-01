@@ -1068,6 +1068,10 @@ private func shop(_ statuses: [String: Int]) -> Tidy {
     ("It's not the money that keeps pe-, that keeps people in.", "It's not the money that keeps people in."),
     ("Look at different parts of the, of the truth.", "Look at different parts of the truth."),
     ("Can I, can I use my card abroad?", "Can I use my card abroad?"),
+    ("I was walking down Brick Lane, sorry, Chocolate Lane, but it rained.", "I was walking down Chocolate Lane, but it rained."),
+    ("We flew to New York, no, San Francisco last week.", "We flew to San Francisco last week."),
+    ("Put it on the kitchen table, no, dining table please.", "Put it on the dining table please."),
+    ("I met John in Paris, sorry, London last year.", "I met John in London last year."),
 ])
 func dropsWhatWasTakenBack(_ said: String, _ meant: String) {
     #expect(Corrections.clean(said) == meant)
